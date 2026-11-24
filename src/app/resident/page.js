@@ -50,16 +50,31 @@ export default function ResidentPortal() {
   const [form, setForm] = useState({ category:'', title:'', description:'' });
 
   useEffect(() => {
-    const stored = localStorage.getItem('resident');
-    if (!stored) { router.push('/resident-login'); return; }
+    // Support both 'resident' and 'user' keys (login page saves to 'user')
+    const stored = localStorage.getItem('resident') || localStorage.getItem('user');
+    const userType = localStorage.getItem('userType');
+    if (!stored || (userType && userType !== 'resident' && userType !== 'tenant')) {
+      router.push('/resident-login');
+      return;
+    }
     const r = JSON.parse(stored);
+    // Ensure flat field — may be stored as flat_number or flat
+    if (!r.flat && r.flat_number) r.flat = r.flat_number;
+    if (!r.wing) r.wing = r.flat?.split('-')[0] || 'A';
     setResident(r);
     const d = getData(r.flat);
     setDues(d.dues);
     setComplaints(d.complaints);
   }, []);
 
-  const logout = () => { localStorage.removeItem('resident'); router.push('/resident-login'); };
+  const logout = () => {
+    localStorage.removeItem('resident');
+    localStorage.removeItem('user');
+    localStorage.removeItem('token');
+    localStorage.removeItem('residentToken');
+    localStorage.removeItem('userType');
+    router.push('/resident-login');
+  };
 
   const pay = (id) => {
     setDues(dues.map(d => d.id===id ? {
@@ -116,7 +131,7 @@ export default function ResidentPortal() {
             display:'flex',alignItems:'center',justifyContent:'center',fontSize:18 }}>🏢</div>
           <div>
             <div style={{ fontWeight:800, fontSize:15, color:'white' }}>Resident Portal</div>
-            <div style={{ fontSize:11, color:'#94A3B8' }}>Sunrise Residency</div>
+            <div style={{ fontSize:11, color:'#94A3B8' }}>{resident?.society || 'Resident Portal'}</div>
           </div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:14 }}>

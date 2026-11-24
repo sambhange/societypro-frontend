@@ -95,18 +95,18 @@ export default function ResidentLogin() {
           boxShadow: '0 4px 24px rgba(0,0,0,0.08)', border: '1px solid #E2E8F0',
         }}>
           <div style={{ fontWeight: 700, fontSize: 18, color: '#0F172A', marginBottom: 6 }}>Welcome back! 👋</div>
-          <div style={{ fontSize: 13, color: '#64748B', marginBottom: 24 }}>Enter your registered email and password</div>
+          <div style={{ fontSize: 13, color: '#64748B', marginBottom: 24 }}>Enter your email, phone, or flat number</div>
 
           {/* Email */}
           <div style={{ marginBottom: 14 }}>
             <label style={{
               display: 'block', fontSize: 11, color: '#64748B', fontWeight: 600,
               marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.5px',
-            }}>Email Address</label>
+            }}>Email / Phone / Flat No.</label>
             <div style={{ position: 'relative' }}>
               <Mail size={15} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }} />
               <input
-                type="email" placeholder="your@email.com" value={form.email}
+                type="text" placeholder="email, phone, or flat no. (e.g. A-101)" value={form.email}
                 onChange={e => setForm({ ...form, email: e.target.value })}
                 onKeyDown={e => e.key === 'Enter' && handleLogin()}
                 style={{
