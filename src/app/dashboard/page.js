@@ -27,8 +27,16 @@ export default function Dashboard() {
     fetch(`${API_BASE}/api/dashboard`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
-      .then(r => r.json())
-      .then(d => { if (d.success) setStats(d.stats); })
+      .then(async r => {
+        const d = await r.json();
+        if (r.status === 403 && d.code === 'TRIAL_EXPIRED') {
+          window.location.href = '/trial-expired'; return;
+        }
+        if (r.status === 403 && d.code === 'ACCOUNT_SUSPENDED') {
+          window.location.href = '/trial-expired'; return;
+        }
+        if (d.success) setStats(d.stats);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

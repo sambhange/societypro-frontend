@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, LineChart, Line } from 'recharts';
 import { Building2, Users, IndianRupee, TrendingUp, AlertCircle, CheckCircle, Clock, Search, Eye, Ban, RefreshCw, LogOut } from 'lucide-react';
 
@@ -36,6 +37,7 @@ const mock = {
 };
 
 export default function SuperAdmin() {
+  const router = useRouter();
   const [data, setData]         = useState(mock);
   const [tab, setTab]           = useState('overview');
   const [societies, setSocieties] = useState(mock.recent_societies);
@@ -148,17 +150,26 @@ export default function SuperAdmin() {
                 <div style={{ fontWeight:700, fontSize:14, color:'#0F172A', marginBottom:14 }}>🆕 Recent Signups</div>
                 <table style={{ width:'100%', borderCollapse:'collapse' }}>
                   <thead><tr>
-                    {['Society','Plan','Status','Flats','Email','Joined'].map(h=>(<th key={h} style={{ textAlign:'left', fontSize:11, color:'#94A3B8', fontWeight:600, padding:'6px 10px', textTransform:'uppercase', letterSpacing:'0.8px', borderBottom:'1px solid #F1F5F9' }}>{h}</th>))}
+                    {['Society','Plan','Status','Flats','Email','Joined',''].map(h=>(<th key={h} style={{ textAlign:'left', fontSize:11, color:'#94A3B8', fontWeight:600, padding:'6px 10px', textTransform:'uppercase', letterSpacing:'0.8px', borderBottom:'1px solid #F1F5F9' }}>{h}</th>))}
                   </tr></thead>
                   <tbody>
                     {data.recent_societies.map(s=>(
-                      <tr key={s.id} style={{ cursor:'pointer' }} onMouseEnter={e=>e.currentTarget.style.background='#F8FAFC'} onMouseLeave={e=>e.currentTarget.style.background='transparent'}>
-                        <td style={{ padding:'10px 10px', fontWeight:600, fontSize:13.5, color:'#0F172A' }}>{s.name}</td>
+                      <tr key={s.id} style={{ cursor:'pointer' }}
+                        onClick={() => router.push(`/superadmin/society/${s.id}`)}
+                        onMouseEnter={e=>e.currentTarget.style.background='#F0F7FF'}
+                        onMouseLeave={e=>e.currentTarget.style.background='transparent'}>
+                        <td style={{ padding:'10px 10px', fontWeight:600, fontSize:13.5, color:'#0F172A' }}>
+                          {s.name}
+                          {s.is_demo && <span style={{ marginLeft:6, fontSize:10, background:'#FEF3C7', color:'#D97706', padding:'1px 6px', borderRadius:10, fontWeight:700 }}>DEMO</span>}
+                        </td>
                         <td style={{ padding:'10px 10px' }}><span style={{ fontSize:11, background:`${PLAN_COLORS[s.plan]}15`, color:PLAN_COLORS[s.plan], padding:'2px 9px', borderRadius:99, fontWeight:700 }}>{s.plan}</span></td>
                         <td style={{ padding:'10px 10px' }}><span style={{ fontSize:11, background:s.status==='active'?'rgba(22,163,74,0.1)':s.status==='trial'?'rgba(217,119,6,0.1)':'rgba(220,38,38,0.1)', color:s.status==='active'?'#16A34A':s.status==='trial'?'#D97706':'#DC2626', padding:'2px 9px', borderRadius:99, fontWeight:700 }}>{s.status}</span></td>
                         <td style={{ padding:'10px 10px', fontSize:13, color:'#64748B' }}>{s.total_flats}</td>
                         <td style={{ padding:'10px 10px', fontSize:12, color:'#94A3B8' }}>{s.secretary_email}</td>
                         <td style={{ padding:'10px 10px', fontSize:12, color:'#94A3B8' }}>{new Date(s.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</td>
+                        <td style={{ padding:'10px 10px' }}>
+                          <span style={{ fontSize:11, color:'#2563EB', fontWeight:700 }}>Manage →</span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

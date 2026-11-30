@@ -106,11 +106,11 @@ export default function DemoPage() {
 
             <div style={{ padding: '24px' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
-                Demo Credentials — Sunrise Residency
+                Demo Credentials — SocietyPro Demo
               </div>
 
-              <CredRow label="Email" value="admin@sunrise.in" copyKey="admin-email" />
-              <CredRow label="Password" value="admin123" copyKey="admin-pass" />
+              <CredRow label="Email" value="demo@societyproapp.com" copyKey="admin-email" />
+              <CredRow label="Password" value="Demo@12345" copyKey="admin-pass" />
 
               <div style={{ margin: '20px 0 16px', fontSize: 12, color: '#64748B', fontWeight: 600 }}>
                 WHAT YOU CAN DO:
@@ -164,9 +164,9 @@ export default function DemoPage() {
               </div>
 
               {[
-                { name: 'Ramesh Sharma', flat: 'A-101', email: 'ramesh@email.com' },
-                { name: 'Priya Mehta',   flat: 'A-102', email: 'priya@email.com'  },
-                { name: 'Anjali Verma',  flat: 'B-201', email: 'anjali@email.com' },
+                { name: 'Rahul Sharma', flat: 'A-101', email: 'rahul@example.com' },
+                { name: 'Priya Patel',  flat: 'A-102', email: 'priya@example.com' },
+                { name: 'Amit Kumar',   flat: 'B-201', email: 'amit@example.com'  },
               ].map((r, i) => (
                 <div key={i} style={{
                   background: '#F8FAFC', borderRadius: 10, padding: '12px 14px',
