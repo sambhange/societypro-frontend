@@ -70,8 +70,8 @@ export default function TrialExpired() {
             </div>
             {[
               { name: 'Starter',  price: '₹25/flat/month', limit: 'Up to 50 flats',   color: '#2563EB' },
-              { name: 'Standard', price: '₹40/flat/month', limit: 'Up to 200 flats',  color: '#7C3AED' },
-              { name: 'Premium',  price: '₹60/flat/month', limit: 'Unlimited flats',  color: '#D97706' },
+              { name: 'Standard', price: '₹35/flat/month', limit: 'Up to 200 flats',  color: '#7C3AED' },
+              { name: 'Premium',  price: '₹50/flat/month', limit: 'Unlimited flats',  color: '#D97706' },
             ].map(p => (
               <div key={p.name} style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',

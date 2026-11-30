@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 const _raw = process.env.NEXT_PUBLIC_API_URL || '';
 const API_URL = (_raw.replace(/^["'\s]+|["'\s]+$/g, '') || '').startsWith('http')
@@ -47,17 +47,18 @@ const SelectField = ({ label, value, onChange, options, required = false }) => (
 const STEPS = ['Society Info', 'Setup', 'Admin Account', 'Choose Plan'];
 
 const PLANS = [
-  { id: 'starter',  name: 'Starter',  price: 25, flats: 'Up to 50 flats',     color: '#2563EB', features: ['All core modules', 'Email support', 'Basic reports'] },
-  { id: 'standard', name: 'Standard', price: 40, flats: 'Up to 200 flats',    color: '#7C3AED', features: ['All Starter features', 'Visitor management', 'Phone support', 'Advanced reports'] },
-  { id: 'premium',  name: 'Premium',  price: 60, flats: 'Unlimited flats',    color: '#D97706', features: ['All Standard features', 'White-label', 'Priority support', 'WhatsApp alerts', 'API access'] },
+  { id: 'starter',  name: 'Starter',  price: 25, flats: 'Up to 50 flats',   color: '#2563EB', features: ['Dashboard & Reports', 'Tenant Management', 'Maintenance Billing', 'Announcements', 'Meetings', 'Gallery', 'Resident Portal'] },
+  { id: 'standard', name: 'Standard', price: 35, flats: 'Up to 200 flats',  color: '#7C3AED', features: ['Everything in Starter', 'Visitor Log', 'Parking Management', 'Complaints Tracker', 'Forum & Polls', 'Committee', 'File Repository'], popular: true },
+  { id: 'premium',  name: 'Premium',  price: 50, flats: 'Unlimited flats',  color: '#D97706', features: ['Everything in Standard', 'Facility Booking', 'Home Services', 'Marketplace', 'SMS Alerts', 'Priority Support', 'White-label'] },
 ];
 
 export default function Register() {
   const router  = useRouter();
+  const params  = useSearchParams();
   const [step, setStep]     = useState(0);
   const [loading, setLoading] = useState(false);
   const [done, setDone]     = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState('standard');
+  const [selectedPlan, setSelectedPlan] = useState(params?.get('plan') || 'standard');
   const [serverWaking, setServerWaking] = useState(false);
 
   const [society, setSociety] = useState({
