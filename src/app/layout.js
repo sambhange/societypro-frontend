@@ -271,10 +271,17 @@ export default function RootLayout({ children }) {
   const pageInfo = PAGE_INFO[pathname] || { title:'SocietyPro', sub:'' };
 
   const handleLogout = () => {
+    // Clear localStorage
     localStorage.removeItem('token');
     localStorage.removeItem('society');
     localStorage.removeItem('user');
+    localStorage.removeItem('userType');
     sessionStorage.clear();
+    // Clear auth cookies so Next.js middleware lets them reach login page
+    const expiry = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    document.cookie = `token=; ${expiry}`;
+    document.cookie = `userType=; ${expiry}`;
+    document.cookie = `residentToken=; ${expiry}`;
     router.push('/');
   };
 
