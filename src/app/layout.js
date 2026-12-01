@@ -1,73 +1,156 @@
 'use client';
 import '../styles/globals.css';
-import { useRef } from 'react';
+import { useRef, useState, useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import Link from 'next/link';
 
-// ── PWA: register service worker + "Add to Home Screen" prompt ───────────────
+// ── PWA: register service worker + install banner ────────────────────────────
 function PWAInstaller() {
   const deferredPrompt = useRef(null);
-  const [showBanner, setShowBanner] = useState(false);
+  const [state, setState] = useState('hidden'); // hidden | android | ios | manual
+  const [iosSteps, setIosSteps] = useState(false);
 
   useEffect(() => {
+    // Already installed as standalone — hide everything
+    if (window.matchMedia('(display-mode: standalone)').matches) return;
+
     // Register service worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
-    // Listen for browser "install" prompt (Android Chrome)
-    const handler = e => {
-      e.preventDefault();
-      deferredPrompt.current = e;
-      // Show banner only if not already installed
-      if (!window.matchMedia('(display-mode: standalone)').matches) {
-        setShowBanner(true);
-      }
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    // Don't show if user dismissed in last 3 days
+    const dismissed = localStorage.getItem('pwa_dismissed');
+    if (dismissed && Date.now() - Number(dismissed) < 3 * 24 * 60 * 60 * 1000) return;
+
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isAndroid = /android/i.test(navigator.userAgent);
+
+    if (isIOS) {
+      // iOS Safari — show manual instructions
+      setTimeout(() => setState('ios'), 2000);
+      return;
+    }
+
+    if (isAndroid) {
+      // Android — wait for Chrome's prompt OR show manual after 4s
+      const handler = e => {
+        e.preventDefault();
+        deferredPrompt.current = e;
+        setState('android');
+      };
+      window.addEventListener('beforeinstallprompt', handler);
+
+      // Fallback: Chrome may not fire the event if criteria not met
+      // Show manual install guide after 4s anyway
+      const timer = setTimeout(() => {
+        if (deferredPrompt.current === null) setState('manual');
+      }, 4000);
+
+      return () => {
+        window.removeEventListener('beforeinstallprompt', handler);
+        clearTimeout(timer);
+      };
+    }
   }, []);
 
-  const install = async () => {
-    if (!deferredPrompt.current) return;
-    deferredPrompt.current.prompt();
-    const { outcome } = await deferredPrompt.current.userChoice;
-    deferredPrompt.current = null;
-    setShowBanner(false);
+  const dismiss = () => {
+    localStorage.setItem('pwa_dismissed', Date.now().toString());
+    setState('hidden');
   };
 
-  if (!showBanner) return null;
+  const installAndroid = async () => {
+    if (deferredPrompt.current) {
+      deferredPrompt.current.prompt();
+      await deferredPrompt.current.userChoice;
+      deferredPrompt.current = null;
+    }
+    setState('hidden');
+  };
+
+  if (state === 'hidden') return null;
 
   return (
     <div style={{
-      position: 'fixed', bottom: 20, left: 16, right: 16, zIndex: 9999,
-      background: '#0F172A', borderRadius: 16, padding: '14px 18px',
-      display: 'flex', alignItems: 'center', gap: 14,
-      boxShadow: '0 8px 32px rgba(0,0,0,0.4)', border: '1px solid #1E293B',
-      fontFamily: 'DM Sans, system-ui, sans-serif',
+      position: 'fixed', bottom: 16, left: 12, right: 12, zIndex: 9999,
+      background: '#0F172A', borderRadius: 18,
+      boxShadow: '0 8px 40px rgba(0,0,0,0.5)', border: '1px solid #1E293B',
+      fontFamily: 'DM Sans, system-ui, sans-serif', overflow: 'hidden',
     }}>
-      <div style={{ width: 42, height: 42, borderRadius: 10, background: '#2563EB',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 22, flexShrink: 0 }}>🏢</div>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, color: 'white' }}>Install SocietyPro</div>
-        <div style={{ fontSize: 12, color: '#94A3B8' }}>Add to your home screen</div>
+      {/* Header row */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px 10px' }}>
+        <div style={{ width: 40, height: 40, borderRadius: 10, background: '#2563EB',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: 20, flexShrink: 0 }}>🏢</div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 800, fontSize: 14, color: 'white' }}>Install SocietyPro App</div>
+          <div style={{ fontSize: 11, color: '#64748B' }}>Works offline · No App Store needed</div>
+        </div>
+        <button onClick={dismiss} style={{
+          background: 'none', border: 'none', color: '#475569',
+          fontSize: 22, cursor: 'pointer', lineHeight: 1, padding: 4,
+        }}>×</button>
       </div>
-      <button onClick={install} style={{
-        background: '#2563EB', color: 'white', border: 'none',
-        borderRadius: 8, padding: '8px 16px', fontSize: 13,
-        fontWeight: 700, cursor: 'pointer', flexShrink: 0,
-        fontFamily: 'inherit',
-      }}>Install</button>
-      <button onClick={() => setShowBanner(false)} style={{
-        background: 'none', border: 'none', color: '#64748B',
-        fontSize: 20, cursor: 'pointer', padding: '0 4px', flexShrink: 0,
-        lineHeight: 1,
-      }}>×</button>
+
+      {/* Android: direct install button */}
+      {state === 'android' && (
+        <div style={{ padding: '0 16px 16px' }}>
+          <button onClick={installAndroid} style={{
+            width: '100%', padding: '12px', background: '#2563EB', color: 'white',
+            border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 14,
+            cursor: 'pointer', fontFamily: 'inherit',
+          }}>📲 Add to Home Screen</button>
+        </div>
+      )}
+
+      {/* Android manual fallback */}
+      {state === 'manual' && (
+        <div style={{ padding: '0 16px 16px' }}>
+          <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 10 }}>
+            In Chrome, tap the <b style={{color:'white'}}>⋮ menu</b> (top right) then:
+          </div>
+          {['Tap "Add to Home screen"', 'Tap "Add" to confirm', 'Open from your home screen!'].map((s, i) => (
+            <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6 }}>
+              <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#1E3A8A',
+                color: '#93C5FD', fontSize: 11, fontWeight: 800,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                {i + 1}
+              </div>
+              <div style={{ fontSize: 12, color: '#CBD5E1' }}>{s}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* iOS Safari instructions */}
+      {state === 'ios' && (
+        <div style={{ padding: '0 16px 16px' }}>
+          <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 10 }}>
+            In Safari, follow these steps:
+          </div>
+          {[
+            '1. Tap the Share button 􀈂 at the bottom of Safari',
+            '2. Scroll down and tap "Add to Home Screen"',
+            '3. Tap "Add" in the top right',
+          ].map((s, i) => (
+            <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 8 }}>
+              <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#1E3A8A',
+                color: '#93C5FD', fontSize: 11, fontWeight: 800,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 }}>
+                {i + 1}
+              </div>
+              <div style={{ fontSize: 12, color: '#CBD5E1', lineHeight: 1.5 }}>{s}</div>
+            </div>
+          ))}
+          <div style={{ marginTop: 10, padding: '8px 12px', background: '#1E293B',
+            borderRadius: 8, fontSize: 11, color: '#64748B' }}>
+            💡 Must use <b style={{color:'#94A3B8'}}>Safari</b> on iPhone/iPad — Chrome on iOS doesn't support installation
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-import { usePathname, useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { useState, useEffect } from 'react';
 import {
   LayoutDashboard, Users, Wrench, Megaphone,
   CalendarCheck, Image, CreditCard, Ticket,
