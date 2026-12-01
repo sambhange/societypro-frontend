@@ -1,5 +1,70 @@
 'use client';
 import '../styles/globals.css';
+import { useRef } from 'react';
+
+// ── PWA: register service worker + "Add to Home Screen" prompt ───────────────
+function PWAInstaller() {
+  const deferredPrompt = useRef(null);
+  const [showBanner, setShowBanner] = useState(false);
+
+  useEffect(() => {
+    // Register service worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    // Listen for browser "install" prompt (Android Chrome)
+    const handler = e => {
+      e.preventDefault();
+      deferredPrompt.current = e;
+      // Show banner only if not already installed
+      if (!window.matchMedia('(display-mode: standalone)').matches) {
+        setShowBanner(true);
+      }
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const install = async () => {
+    if (!deferredPrompt.current) return;
+    deferredPrompt.current.prompt();
+    const { outcome } = await deferredPrompt.current.userChoice;
+    deferredPrompt.current = null;
+    setShowBanner(false);
+  };
+
+  if (!showBanner) return null;
+
+  return (
+    <div style={{
+      position: 'fixed', bottom: 20, left: 16, right: 16, zIndex: 9999,
+      background: '#0F172A', borderRadius: 16, padding: '14px 18px',
+      display: 'flex', alignItems: 'center', gap: 14,
+      boxShadow: '0 8px 32px rgba(0,0,0,0.4)', border: '1px solid #1E293B',
+      fontFamily: 'DM Sans, system-ui, sans-serif',
+    }}>
+      <div style={{ width: 42, height: 42, borderRadius: 10, background: '#2563EB',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 22, flexShrink: 0 }}>🏢</div>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 700, fontSize: 14, color: 'white' }}>Install SocietyPro</div>
+        <div style={{ fontSize: 12, color: '#94A3B8' }}>Add to your home screen</div>
+      </div>
+      <button onClick={install} style={{
+        background: '#2563EB', color: 'white', border: 'none',
+        borderRadius: 8, padding: '8px 16px', fontSize: 13,
+        fontWeight: 700, cursor: 'pointer', flexShrink: 0,
+        fontFamily: 'inherit',
+      }}>Install</button>
+      <button onClick={() => setShowBanner(false)} style={{
+        background: 'none', border: 'none', color: '#64748B',
+        fontSize: 20, cursor: 'pointer', padding: '0 4px', flexShrink: 0,
+        lineHeight: 1,
+      }}>×</button>
+    </div>
+  );
+}
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
@@ -92,11 +157,30 @@ export default function RootLayout({ children }) {
     return (
       <html lang="en">
         <head>
+          <meta charSet="utf-8"/>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+          <meta name="theme-color" content="#2563EB"/>
+          <meta name="mobile-web-app-capable" content="yes"/>
+          <meta name="apple-mobile-web-app-capable" content="yes"/>
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+          <meta name="apple-mobile-web-app-title" content="SocietyPro"/>
+          <meta name="application-name" content="SocietyPro"/>
+          <meta name="description" content="Smart Society Management — Dues, Complaints, Visitors & More"/>
+          <link rel="manifest" href="/manifest.json"/>
+          <link rel="icon" href="/icons/icon-192x192.png"/>
+          <link rel="apple-touch-icon" href="/icons/icon-192x192.png"/>
+          <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.png"/>
+          <link rel="apple-touch-icon" sizes="144x144" href="/icons/icon-144x144.png"/>
+          <link rel="apple-touch-icon" sizes="128x128" href="/icons/icon-128x128.png"/>
+          <link rel="apple-touch-icon" sizes="96x96"   href="/icons/icon-96x96.png"/>
           <link rel="preconnect" href="https://fonts.googleapis.com"/>
           <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous"/>
           <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
         </head>
-        <body>{children}</body>
+        <body>
+          {children}
+          <PWAInstaller/>
+        </body>
       </html>
     );
   }
@@ -114,6 +198,17 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <head>
+        <meta charSet="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+        <meta name="theme-color" content="#2563EB"/>
+        <meta name="mobile-web-app-capable" content="yes"/>
+        <meta name="apple-mobile-web-app-capable" content="yes"/>
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+        <meta name="apple-mobile-web-app-title" content="SocietyPro"/>
+        <meta name="description" content="Smart Society Management — Dues, Complaints, Visitors & More"/>
+        <link rel="manifest" href="/manifest.json"/>
+        <link rel="icon" href="/icons/icon-192x192.png"/>
+        <link rel="apple-touch-icon" href="/icons/icon-192x192.png"/>
         <link rel="preconnect" href="https://fonts.googleapis.com"/>
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous"/>
         <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
@@ -206,6 +301,7 @@ export default function RootLayout({ children }) {
           </main>
 
         </div>
+        <PWAInstaller/>
       </body>
     </html>
   );
