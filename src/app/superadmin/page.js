@@ -36,14 +36,49 @@ const mock = {
   ],
 };
 
+const BACKEND = (process.env.NEXT_PUBLIC_API_URL || 'https://societypro-backend-production-e249.up.railway.app').replace(/['"]/g,'').replace(/\/$/,'');
+
 export default function SuperAdmin() {
   const router = useRouter();
-  const [data, setData]         = useState(mock);
-  const [tab, setTab]           = useState('overview');
-  const [societies, setSocieties] = useState(mock.recent_societies);
-  const [search, setSearch]     = useState('');
-  const [filterPlan, setFilterPlan] = useState('all');
+  const [data, setData]           = useState(mock);
+  const [tab, setTab]             = useState('overview');
+  const [societies, setSocieties] = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [search, setSearch]       = useState('');
+  const [filterPlan, setFilterPlan]     = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
+
+  useEffect(() => {
+    const token = localStorage.getItem('superAdminToken');
+    if (!token) { router.push('/superadmin/login'); return; }
+
+    const headers = { Authorization: `Bearer ${token}` };
+
+    // Fetch dashboard stats + all societies in parallel
+    Promise.all([
+      fetch(`${BACKEND}/api/super/dashboard`, { headers }).then(r => r.json()),
+      fetch(`${BACKEND}/api/super/societies`,  { headers }).then(r => r.json()),
+    ]).then(([dash, soc]) => {
+      if (dash.success) {
+        setData({
+          stats:            dash.stats,
+          plans:            dash.plans            || mock.plans,
+          recent_societies: dash.recent_societies || [],
+          expiring_trials:  dash.expiring_trials  || [],
+          monthly:          mock.monthly,
+        });
+      }
+      if (soc.success) setSocieties(soc.societies);
+      setLoading(false);
+    }).catch(() => setLoading(false));
+  }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem('superAdminToken');
+    document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    document.cookie = 'userType=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    router.push('/superadmin/login');
+  };
 
   const s = data.stats;
   const fmt = n => n >= 100000 ? `₹${(n/100000).toFixed(1)}L` : n >= 1000 ? `₹${(n/1000).toFixed(0)}K` : `₹${n}`;
@@ -64,8 +99,10 @@ export default function SuperAdmin() {
           <span style={{ fontSize:11, background:'rgba(37,99,235,0.3)', color:'#93C5FD', borderRadius:99, padding:'2px 10px', fontWeight:700 }}>SUPER ADMIN</span>
         </div>
         <div style={{ display:'flex', gap:16, alignItems:'center' }}>
-          <span style={{ fontSize:13, color:'#94A3B8' }}>superadmin@societypro.in</span>
-          <button style={{ background:'none', border:'none', color:'#94A3B8', cursor:'pointer' }}><LogOut size={18}/></button>
+          <span style={{ fontSize:13, color:'#94A3B8' }}>
+            {typeof window !== 'undefined' && (() => { try { return JSON.parse(atob((localStorage.getItem('superAdminToken')||'').split('.')[1]||'')).email } catch{} })() || 'Super Admin'}
+          </span>
+          <button onClick={handleLogout} style={{ background:'none', border:'none', color:'#94A3B8', cursor:'pointer' }}><LogOut size={18}/></button>
         </div>
       </div>
 
@@ -228,6 +265,12 @@ export default function SuperAdmin() {
                     ))}
                   </tr></thead>
                   <tbody>
+                    {loading && (
+                      <tr><td colSpan={8} style={{ textAlign:'center', padding:32, color:'#94A3B8', fontSize:13 }}>Loading societies...</td></tr>
+                    )}
+                    {!loading && filteredSoc.length === 0 && (
+                      <tr><td colSpan={8} style={{ textAlign:'center', padding:32, color:'#94A3B8', fontSize:13 }}>No societies found.</td></tr>
+                    )}
                     {filteredSoc.map(sc=>{
                       const plan = data.plans.find(p=>p.slug===sc.plan);
                       const mrr  = (plan?.price_per_flat||0) * sc.total_flats;
@@ -242,7 +285,7 @@ export default function SuperAdmin() {
                           <td style={{ padding:'12px 14px', fontSize:12, color:'#94A3B8' }}>{new Date(sc.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</td>
                           <td style={{ padding:'12px 14px' }}>
                             <div style={{ display:'flex', gap:6 }}>
-                              <button style={{ background:'rgba(37,99,235,0.08)', color:'#2563EB', border:'none', borderRadius:6, padding:'5px 10px', cursor:'pointer', fontSize:11 }}><Eye size={12}/></button>
+                              <button onClick={()=>router.push(`/superadmin/society/${sc.id}`)} style={{ background:'rgba(37,99,235,0.08)', color:'#2563EB', border:'none', borderRadius:6, padding:'5px 10px', cursor:'pointer', fontSize:11 }}><Eye size={12}/></button>
                               <button style={{ background:sc.status==='suspended'?'rgba(22,163,74,0.08)':'rgba(220,38,38,0.08)', color:sc.status==='suspended'?'#16A34A':'#DC2626', border:'none', borderRadius:6, padding:'5px 10px', cursor:'pointer', fontSize:11 }}>
                                 {sc.status==='suspended'?<CheckCircle size={12}/>:<Ban size={12}/>}
                               </button>
