@@ -71,24 +71,8 @@
       "name": "Admin Dashboard",
       "short_name": "Dashboard",
       "description": "Society admin panel",
-      "url": "/login",
+      "url": "/",
       "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }]
-    }
-  ],
-  "screenshots": [
-    {
-      "src": "/screenshots/desktop.png",
-      "sizes": "1280x720",
-      "type": "image/png",
-      "form_factor": "wide",
-      "label": "SocietyPro Dashboard"
-    },
-    {
-      "src": "/screenshots/mobile.png",
-      "sizes": "390x844",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Resident Portal"
     }
   ]
 }
