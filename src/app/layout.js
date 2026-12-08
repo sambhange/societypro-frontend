@@ -97,96 +97,161 @@ function PWAInstaller() {
 
   if (state === 'hidden') return null;
 
+  // ── Backdrop overlay
   return (
-    <div style={{
-      position: 'fixed', bottom: 16, left: 12, right: 12, zIndex: 9999,
-      background: '#0F172A', borderRadius: 18,
-      boxShadow: '0 8px 40px rgba(0,0,0,0.5)', border: '1px solid #334155',
-      fontFamily: 'DM Sans, system-ui, sans-serif', overflow: 'hidden',
-    }}>
-      {/* Header row */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px 10px' }}>
-        <div style={{ width: 44, height: 44, borderRadius: 12, background: '#2563EB',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 22, flexShrink: 0, boxShadow: '0 4px 12px rgba(37,99,235,0.4)' }}>🏢</div>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 800, fontSize: 14, color: 'white' }}>Install SocietyPro</div>
-          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>Free · No App Store · Works offline</div>
+    <>
+      {/* Dark overlay behind the sheet */}
+      <div onClick={dismiss} style={{
+        position: 'fixed', inset: 0, zIndex: 9998,
+        background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(2px)',
+      }} />
+
+      {/* Bottom sheet — looks like a native Android install dialog */}
+      <div style={{
+        position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 9999,
+        background: '#1C1C1E',
+        borderRadius: '24px 24px 0 0',
+        boxShadow: '0 -4px 60px rgba(0,0,0,0.6)',
+        fontFamily: 'DM Sans, system-ui, sans-serif',
+        overflow: 'hidden',
+        animation: 'slideUp 0.3s ease-out',
+      }}>
+        {/* Pull handle */}
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 4px' }}>
+          <div style={{ width: 36, height: 4, borderRadius: 2, background: '#3A3A3C' }} />
         </div>
-        <button onClick={dismiss} aria-label="Close" style={{
-          background: 'rgba(255,255,255,0.08)', border: 'none', color: '#94A3B8',
-          width: 28, height: 28, borderRadius: '50%',
-          fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>×</button>
+
+        {/* App info row — mirrors Play Store install sheet */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 20px 16px' }}>
+          {/* App icon */}
+          <div style={{
+            width: 72, height: 72, borderRadius: 18, flexShrink: 0,
+            background: 'linear-gradient(135deg,#2563EB,#1D4ED8)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 36, boxShadow: '0 4px 16px rgba(37,99,235,0.45)',
+          }}>🏢</div>
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 20, color: '#FFFFFF', lineHeight: 1.2 }}>
+              SocietyPro
+            </div>
+            <div style={{ fontSize: 13, color: '#8E8E93', marginTop: 3 }}>
+              societyproapp.com
+            </div>
+            {/* Star rating row */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
+              <div style={{ display: 'flex', gap: 1 }}>
+                {[1,2,3,4,5].map(i => (
+                  <span key={i} style={{ fontSize: 12, color: '#F59E0B' }}>★</span>
+                ))}
+              </div>
+              <span style={{ fontSize: 11, color: '#8E8E93' }}>Free · No ads</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Feature chips */}
+        <div style={{ display: 'flex', gap: 8, padding: '0 20px 16px', overflowX: 'auto', scrollbarWidth: 'none' }}>
+          {['📶 Works offline','🔒 Secure','⚡ Fast','📲 No App Store'].map(f => (
+            <div key={f} style={{
+              flexShrink: 0, padding: '5px 12px',
+              background: '#2C2C2E', borderRadius: 20,
+              fontSize: 11, color: '#EBEBF5', fontWeight: 600, whiteSpace: 'nowrap',
+            }}>{f}</div>
+          ))}
+        </div>
+
+        <div style={{ height: 1, background: '#2C2C2E', margin: '0 20px' }} />
+
+        {/* Action area */}
+        <div style={{ padding: '16px 20px 32px' }}>
+
+          {/* Android — one-tap native install */}
+          {state === 'android-ready' && (
+            <button onClick={handleInstall} style={{
+              width: '100%', padding: '16px',
+              background: 'linear-gradient(135deg,#2563EB,#1D4ED8)',
+              color: 'white', border: 'none', borderRadius: 14,
+              fontWeight: 800, fontSize: 16, cursor: 'pointer',
+              fontFamily: 'inherit', letterSpacing: '0.01em',
+              boxShadow: '0 4px 20px rgba(37,99,235,0.5)',
+            }}>
+              Install
+            </button>
+          )}
+
+          {/* Android — manual steps (Chrome menu) */}
+          {state === 'android-manual' && (
+            <>
+              <div style={{ fontSize: 13, color: '#8E8E93', marginBottom: 14, textAlign: 'center' }}>
+                Tap Chrome's menu to install
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+                {[
+                  { num: '1', label: 'Tap  ⋮  (3-dot menu, top-right of Chrome)' },
+                  { num: '2', label: 'Tap "Add to Home screen"' },
+                  { num: '3', label: 'Tap "Add" to confirm — it\'s on your home screen!' },
+                ].map(s => (
+                  <div key={s.num} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{
+                      width: 30, height: 30, borderRadius: '50%',
+                      background: '#2563EB', color: 'white',
+                      fontWeight: 800, fontSize: 14,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                    }}>{s.num}</div>
+                    <div style={{ fontSize: 13, color: '#EBEBF5', lineHeight: 1.4 }}>{s.label}</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* iOS — Safari share sheet steps */}
+          {state === 'ios' && (
+            <>
+              <div style={{ fontSize: 13, color: '#8E8E93', marginBottom: 14, textAlign: 'center' }}>
+                Add to your iPhone home screen via Safari
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+                {[
+                  { num: '1', label: 'Tap the Share button ⎙ at the bottom of Safari' },
+                  { num: '2', label: 'Scroll and tap "Add to Home Screen"' },
+                  { num: '3', label: 'Tap "Add" — the app appears on your home screen' },
+                ].map(s => (
+                  <div key={s.num} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{
+                      width: 30, height: 30, borderRadius: '50%',
+                      background: '#2563EB', color: 'white',
+                      fontWeight: 800, fontSize: 14,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                    }}>{s.num}</div>
+                    <div style={{ fontSize: 13, color: '#EBEBF5', lineHeight: 1.4 }}>{s.label}</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* Not now button — always visible */}
+          <button onClick={dismiss} style={{
+            width: '100%', padding: '14px',
+            background: '#2C2C2E', color: '#EBEBF5',
+            border: 'none', borderRadius: 14,
+            fontWeight: 600, fontSize: 15, cursor: 'pointer',
+            fontFamily: 'inherit', marginTop: state === 'android-ready' ? 10 : 0,
+          }}>
+            Not Now
+          </button>
+        </div>
       </div>
 
-      {/* Android — native install button (Chrome prompt available) */}
-      {state === 'android-ready' && (
-        <div style={{ padding: '4px 16px 16px' }}>
-          <button onClick={handleInstall} style={{
-            width: '100%', padding: '13px', background: 'linear-gradient(135deg,#2563EB,#1D4ED8)',
-            color: 'white', border: 'none', borderRadius: 12, fontWeight: 700, fontSize: 14,
-            cursor: 'pointer', fontFamily: 'inherit',
-            boxShadow: '0 4px 16px rgba(37,99,235,0.35)',
-          }}>📲 Add to Home Screen</button>
-        </div>
-      )}
-
-      {/* Android — manual Chrome menu instructions */}
-      {state === 'android-manual' && (
-        <div style={{ padding: '4px 16px 16px' }}>
-          <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 10 }}>
-            Open <b style={{color:'white'}}>Chrome's menu ⋮</b> (top-right) and tap:
-          </div>
-          {[
-            { icon: '⋮', text: 'Tap the 3-dot menu (top right of Chrome)' },
-            { icon: '📲', text: 'Tap "Add to Home screen"' },
-            { icon: '✅', text: 'Tap "Add" — done! Open from your home screen' },
-          ].map((s, i) => (
-            <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
-              <div style={{ width: 26, height: 26, borderRadius: '50%', background: '#1E3A8A',
-                color: '#93C5FD', fontSize: 12, fontWeight: 800,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {i + 1}
-              </div>
-              <div style={{ fontSize: 12, color: '#CBD5E1', lineHeight: 1.4 }}>{s.text}</div>
-            </div>
-          ))}
-          {/* Visual indicator pointing up-right toward Chrome's menu */}
-          <div style={{ marginTop: 8, padding: '8px 12px', background: '#1E293B',
-            borderRadius: 8, fontSize: 11, color: '#64748B', textAlign: 'center' }}>
-            💡 Use <b style={{color:'#94A3B8'}}>Chrome</b> browser for best experience
-          </div>
-        </div>
-      )}
-
-      {/* iOS Safari instructions */}
-      {state === 'ios' && (
-        <div style={{ padding: '4px 16px 16px' }}>
-          <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 10 }}>
-            In <b style={{color:'white'}}>Safari</b>, tap the Share icon and then:
-          </div>
-          {[
-            'Tap the Share button ⎙ (bottom of Safari)',
-            'Scroll and tap "Add to Home Screen"',
-            'Tap "Add" in the top right',
-          ].map((s, i) => (
-            <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 8 }}>
-              <div style={{ width: 26, height: 26, borderRadius: '50%', background: '#1E3A8A',
-                color: '#93C5FD', fontSize: 11, fontWeight: 800,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 }}>
-                {i + 1}
-              </div>
-              <div style={{ fontSize: 12, color: '#CBD5E1', lineHeight: 1.5 }}>{s}</div>
-            </div>
-          ))}
-          <div style={{ marginTop: 8, padding: '8px 12px', background: '#1E293B',
-            borderRadius: 8, fontSize: 11, color: '#64748B' }}>
-            💡 Must use <b style={{color:'#94A3B8'}}>Safari</b> — Chrome on iPhone can't install
-          </div>
-        </div>
-      )}
-    </div>
+      <style>{`
+        @keyframes slideUp {
+          from { transform: translateY(100%); opacity: 0; }
+          to   { transform: translateY(0);    opacity: 1; }
+        }
+      `}</style>
+    </>
   );
 }
 import {
