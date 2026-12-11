@@ -7,93 +7,90 @@ import Link from 'next/link';
 // ── PWA: register service worker + install banner ────────────────────────────
 function PWAInstaller() {
   const deferredPrompt = useRef(null);
-  // state: hidden | android-ready | android-manual | ios
+  const platform = useRef('other');
+  // state: hidden | pill | android-ready | android-manual | ios
   const [state, setState] = useState('hidden');
 
   useEffect(() => {
-    // Already running as installed PWA — never show banner
+    // Already running as installed PWA — never show anything
     if (window.matchMedia('(display-mode: standalone)').matches) return;
-    if (window.navigator.standalone === true) return; // iOS standalone
+    if (window.navigator.standalone === true) return;
 
-    // Register service worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
-    // Don't nag again for 2 days after dismissal
-    const dismissed = localStorage.getItem('pwa_dismissed');
-    if (dismissed && Date.now() - Number(dismissed) < 2 * 24 * 60 * 60 * 1000) return;
-
     const ua = navigator.userAgent;
     const isIOS = /iphone|ipad|ipod/i.test(ua);
     const isAndroid = /android/i.test(ua);
+    platform.current = isIOS ? 'ios' : isAndroid ? 'android' : 'other';
 
+    // v2 key: ignores older dismissals made while the banner was unreliable
+    let recentlyDismissed = false;
+    try {
+      const d = localStorage.getItem('pwa_dismissed_v2');
+      recentlyDismissed = !!d && Date.now() - Number(d) < 24 * 60 * 60 * 1000;
+    } catch (_) {}
+
+    const onPrompt = e => {
+      e.preventDefault();
+      deferredPrompt.current = e;
+      setState(prev => (prev === 'pill' ? 'pill' : 'android-ready'));
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    const onInstalled = () => { deferredPrompt.current = null; setState('hidden'); };
+    window.addEventListener('appinstalled', onInstalled);
+
+    let timer;
     if (isIOS) {
-      // Only Safari on iOS supports Add to Home Screen
       const isSafari = /safari/i.test(ua) && !/chrome|crios|fxios/i.test(ua);
-      if (!isSafari) return; // Chrome/Firefox on iOS can't install PWA
-      setTimeout(() => setState('ios'), 2000);
-      return;
-    }
-
-    if (isAndroid) {
-      // ── KEY FIX: listen for beforeinstallprompt (native Chrome dialog)
-      // but ALWAYS show banner after 1.5s regardless of whether event fires.
-      // The event only fires when Chrome's engagement score is met; we show
-      // our own banner always and use the native prompt if available.
-      const handler = e => {
-        e.preventDefault(); // stop Chrome's mini-infobar
-        deferredPrompt.current = e;
-        // If banner already showing as manual, upgrade it to ready
-        setState('android-ready');
-      };
-      window.addEventListener('beforeinstallprompt', handler);
-
-      // Show banner after short delay — use 'ready' if event already fired, else 'manual'
-      const timer = setTimeout(() => {
-        setState(deferredPrompt.current ? 'android-ready' : 'android-manual');
+      if (isSafari) timer = setTimeout(() => setState(recentlyDismissed ? 'pill' : 'ios'), 1500);
+    } else if (isAndroid) {
+      timer = setTimeout(() => {
+        if (recentlyDismissed) setState('pill');
+        else setState(deferredPrompt.current ? 'android-ready' : 'android-manual');
       }, 1500);
-
-      return () => {
-        window.removeEventListener('beforeinstallprompt', handler);
-        clearTimeout(timer);
-      };
     }
 
-    // Desktop Chrome/Edge — also supports PWA install
-    const isDesktopChrome = /chrome/i.test(ua) && !/mobile|android/i.test(ua);
-    if (isDesktopChrome) {
-      const handler = e => {
-        e.preventDefault();
-        deferredPrompt.current = e;
-        setState('android-ready'); // reuse same UI
-      };
-      window.addEventListener('beforeinstallprompt', handler);
-      return () => window.removeEventListener('beforeinstallprompt', handler);
-    }
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+      clearTimeout(timer);
+    };
   }, []);
 
+  // "Not now" / backdrop tap → collapse to a small always-visible Install pill
   const dismiss = () => {
-    localStorage.setItem('pwa_dismissed', Date.now().toString());
-    setState('hidden');
+    try { localStorage.setItem('pwa_dismissed_v2', Date.now().toString()); } catch (_) {}
+    setState('pill');
   };
 
-  // Tap "Add to Home Screen" button
+  const openSheet = () => {
+    if (deferredPrompt.current) setState('android-ready');
+    else setState(platform.current === 'ios' ? 'ios' : 'android-manual');
+  };
+
   const handleInstall = async () => {
     if (deferredPrompt.current) {
-      // Native Chrome install dialog
       deferredPrompt.current.prompt();
       const { outcome } = await deferredPrompt.current.userChoice;
       deferredPrompt.current = null;
-      if (outcome === 'accepted') {
-        setState('hidden');
-        return;
-      }
-      // User cancelled native dialog → fall through to manual
+      if (outcome === 'accepted') { setState('hidden'); return; }
     }
-    // No native prompt available → show manual steps
     setState('android-manual');
   };
+
+  if (state === 'pill') {
+    return (
+      <button onClick={openSheet} style={{
+        position: 'fixed', right: 14, bottom: 18, zIndex: 9990,
+        background: 'linear-gradient(135deg,#2563EB,#1D4ED8)', color: 'white',
+        border: 'none', borderRadius: 999, padding: '11px 18px',
+        fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit',
+        boxShadow: '0 6px 24px rgba(37,99,235,0.5)',
+      }}>📲 Install App</button>
+    );
+  }
 
   if (state === 'hidden') return null;
 

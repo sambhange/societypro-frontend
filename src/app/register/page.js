@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 const _raw = process.env.NEXT_PUBLIC_API_URL || '';
@@ -52,7 +52,7 @@ const PLANS = [
   { id: 'premium',  name: 'Premium',  price: 50, flats: 'Unlimited flats',  color: '#D97706', features: ['Everything in Standard', 'Facility Booking', 'Home Services', 'Marketplace', 'SMS Alerts', 'Priority Support', 'White-label'] },
 ];
 
-export default function Register() {
+function RegisterInner() {
   const router  = useRouter();
   const params  = useSearchParams();
   const [step, setStep]     = useState(0);
@@ -447,5 +447,13 @@ export default function Register() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function Register() {
+  return (
+    <Suspense fallback={null}>
+      <RegisterInner />
+    </Suspense>
   );
 }
