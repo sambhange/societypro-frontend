@@ -60,7 +60,7 @@ export default function TrialExpiredPage() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
           {[
             { name: 'Starter', price: '₹25/flat', color: '#2563EB', desc: 'Up to 50 flats' },
-            { name: 'Standard', price: '₹35/flat', color: '#7C3AED', desc: 'Up to 200 flats', popular: true },
+            { name: 'Standard', price: '₹40/flat', color: '#7C3AED', desc: 'Up to 200 flats', popular: true },
           ].map(p => (
             <div key={p.name} style={{
               border: `2px solid ${p.popular ? p.color : '#E2E8F0'}`,

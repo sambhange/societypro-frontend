@@ -27,7 +27,7 @@ const PLANS = [
     ],
   },
   {
-    slug: 'standard', name: 'Standard', price: 35, color: '#7C3AED', bg: '#F5F3FF',
+    slug: 'standard', name: 'Standard', price: 40, color: '#7C3AED', bg: '#F5F3FF',
     icon: '🏢', tagline: 'For mid-size cooperative societies', popular: true,
     maxFlats: 200, maxLabel: 'Up to 200 flats',
     features: [
@@ -50,7 +50,7 @@ const PLANS = [
     ],
   },
   {
-    slug: 'premium', name: 'Premium', price: 50, color: '#D97706', bg: '#FFFBEB',
+    slug: 'premium', name: 'Premium', price: 60, color: '#D97706', bg: '#FFFBEB',
     icon: '🏙️', tagline: 'For large societies & townships',
     maxFlats: null, maxLabel: 'Unlimited flats',
     features: [

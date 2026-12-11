@@ -48,8 +48,8 @@ const STEPS = ['Society Info', 'Setup', 'Admin Account', 'Choose Plan'];
 
 const PLANS = [
   { id: 'starter',  name: 'Starter',  price: 25, flats: 'Up to 50 flats',   color: '#2563EB', features: ['Dashboard & Reports', 'Tenant Management', 'Maintenance Billing', 'Announcements', 'Meetings', 'Gallery', 'Resident Portal'] },
-  { id: 'standard', name: 'Standard', price: 35, flats: 'Up to 200 flats',  color: '#7C3AED', features: ['Everything in Starter', 'Visitor Log', 'Parking Management', 'Complaints Tracker', 'Forum & Polls', 'Committee', 'File Repository'], popular: true },
-  { id: 'premium',  name: 'Premium',  price: 50, flats: 'Unlimited flats',  color: '#D97706', features: ['Everything in Standard', 'Facility Booking', 'Home Services', 'Marketplace', 'SMS Alerts', 'Priority Support', 'White-label'] },
+  { id: 'standard', name: 'Standard', price: 40, flats: 'Up to 200 flats',  color: '#7C3AED', features: ['Everything in Starter', 'Visitor Log', 'Parking Management', 'Complaints Tracker', 'Forum & Polls', 'Committee', 'File Repository'], popular: true },
+  { id: 'premium',  name: 'Premium',  price: 60, flats: 'Unlimited flats',  color: '#D97706', features: ['Everything in Standard', 'Facility Booking', 'Home Services', 'Marketplace', 'SMS Alerts', 'Priority Support', 'White-label'] },
 ];
 
 function RegisterInner() {
