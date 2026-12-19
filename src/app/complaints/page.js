@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import {
   Plus, X, Search, MessageSquare, CheckCircle,
   Clock, AlertCircle, Filter, Send, Paperclip, Eye
@@ -20,54 +21,22 @@ const CATEGORIES = [
 
 const PRIORITIES = ['Low', 'Medium', 'High', 'Urgent'];
 
-const initialComplaints = [
-  {
-    id: 1, ticketNo: 'TKT001', flat: 'A-101', name: 'Ramesh Sharma',
-    category: 'lift', title: 'Lift not working in Wing A',
-    description: 'The lift in Wing A has been non-functional since yesterday evening. Elderly residents are facing difficulty climbing stairs. Please fix urgently.',
-    priority: 'Urgent', status: 'Open', date: '14 Apr 2025', time: '9:30 AM',
-    replies: [
-      { by: 'Admin', msg: 'We have contacted the lift maintenance company. Technician will visit tomorrow morning.', time: '14 Apr, 11:00 AM' }
-    ]
-  },
-  {
-    id: 2, ticketNo: 'TKT002', flat: 'B-202', name: 'Suresh Patel',
-    category: 'plumbing', title: 'Water leakage in B Wing corridor',
-    description: 'There is a water pipe leakage near the staircase on 2nd floor of B wing. Water is spreading on the floor making it slippery.',
-    priority: 'High', status: 'In Progress', date: '13 Apr 2025', time: '3:15 PM',
-    replies: [
-      { by: 'Admin', msg: 'Plumber has been assigned. Will visit today between 4–6 PM.', time: '13 Apr, 4:00 PM' },
-      { by: 'Suresh Patel', msg: 'Plumber came but said he needs a special part. Coming back tomorrow.', time: '13 Apr, 6:30 PM' },
-    ]
-  },
-  {
-    id: 3, ticketNo: 'TKT003', flat: 'C-301', name: 'Neha Singh',
-    category: 'cleaning', title: 'Garbage not collected from C wing',
-    description: 'Garbage has not been collected from C wing entrance for 2 days. It is causing a bad smell.',
-    priority: 'Medium', status: 'Resolved', date: '10 Apr 2025', time: '8:00 AM',
-    replies: [
-      { by: 'Admin', msg: 'Cleaning staff has been informed. Will be done by evening.', time: '10 Apr, 9:00 AM' },
-      { by: 'Admin', msg: 'Garbage has been cleared. Marking as resolved.', time: '10 Apr, 6:00 PM' },
-    ]
-  },
-  {
-    id: 4, ticketNo: 'TKT004', flat: 'D-401', name: 'Meena Iyer',
-    category: 'noise', title: 'Loud music from flat D-402 at night',
-    description: 'Flat D-402 plays very loud music after 11 PM on weekdays. This is disturbing our sleep. Please speak to them.',
-    priority: 'Medium', status: 'Open', date: '12 Apr 2025', time: '11:45 PM',
-    replies: []
-  },
-  {
-    id: 5, ticketNo: 'TKT005', flat: 'A-102', name: 'Priya Mehta',
-    category: 'water', title: 'No water supply in morning',
-    description: 'Water supply is very low pressure in the morning between 7–9 AM. Barely enough for daily use.',
-    priority: 'High', status: 'Closed', date: '8 Apr 2025', time: '9:00 AM',
-    replies: [
-      { by: 'Admin', msg: 'This has been escalated to the water pump operator. Motor timing has been adjusted.', time: '8 Apr, 12:00 PM' },
-      { by: 'Admin', msg: 'Issue resolved. Motor now runs from 5:30 AM. Please let us know if issue persists.', time: '9 Apr, 9:00 AM' },
-    ]
-  },
-];
+const fmtDT = d => {
+  const x = d ? new Date(d) : null;
+  if (!x || isNaN(x)) return { date: '-', time: '' };
+  return {
+    date: x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    time: x.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+  };
+};
+const mapComplaint = c => ({
+  ...c, ticketNo: c.ticket_no || '', name: c.name || '-', flat: c.flat || '',
+  ...fmtDT(c.created_at), replyCount: c.reply_count || 0, replies: [],
+});
+const mapReply = r => {
+  const t = fmtDT(r.created_at);
+  return { by: r.replied_by || 'Admin', msg: r.message, time: `${t.date}, ${t.time}` };
+};
 
 const STATUS_CONFIG = {
   Open:        { color: 'var(--red)',     badge: 'badge-red',   icon: <AlertCircle size={13}/> },
@@ -84,7 +53,9 @@ const PRIORITY_COLOR = {
 };
 
 export default function Complaints() {
-  const [complaints, setComplaints] = useState(initialComplaints);
+  const [complaints, setComplaints] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selected, setSelected]   = useState(null);
   const [showForm, setShowForm]   = useState(false);
   const [search, setSearch]       = useState('');
@@ -98,8 +69,8 @@ export default function Complaints() {
 
   const filtered = complaints.filter(c => {
     const q = search.toLowerCase();
-    const matchSearch = !search || c.title.toLowerCase().includes(q) ||
-      c.flat.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.ticketNo.includes(q);
+    const matchSearch = !search || (c.title||'').toLowerCase().includes(q) ||
+      (c.flat||'').toLowerCase().includes(q) || (c.name||'').toLowerCase().includes(q) || (c.ticketNo||'').toLowerCase().includes(q);
     const matchStatus   = filterStatus === 'All'   || c.status === filterStatus;
     const matchCategory = filterCategory === 'All' || c.category === filterCategory;
     return matchSearch && matchStatus && matchCategory;
@@ -115,43 +86,56 @@ export default function Complaints() {
   const getCatEmoji = id => CATEGORIES.find(c => c.id === id)?.emoji || '📝';
   const getCatLabel = id => CATEGORIES.find(c => c.id === id)?.label || 'Other';
 
-  const submitComplaint = () => {
-    if (!form.flat || !form.title || !form.description) return;
-    const next = complaints.length + 1;
-    const today = new Date().toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
-    setComplaints([{
-      ...form, id: Date.now(),
-      ticketNo: `TKT${String(next).padStart(3,'0')}`,
-      status: 'Open', date: today,
-      time: new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit' }),
-      replies: [],
-    }, ...complaints]);
-    setForm({ flat:'', name:'', category:'plumbing', title:'', description:'', priority:'Medium' });
-    setShowForm(false);
+  const load = async () => {
+    try {
+      const res = await apiFetch('/api/complaints');
+      setComplaints((res.complaints || []).map(mapComplaint));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const openComplaint = async c => {
+    setSelected(c);
+    try {
+      const res = await apiFetch(`/api/complaints/${c.id}`);
+      setSelected({ ...c, replies: (res.replies || []).map(mapReply) });
+    } catch (e) { setError(e.message); }
   };
 
-  const sendReply = (id) => {
+  const submitComplaint = async () => {
+    if (!form.flat || !form.title || !form.description) { setError('Flat, title and description are required.'); return; }
+    try {
+      await apiFetch('/api/complaints', { method: 'POST', body: JSON.stringify(form) });
+      setForm({ flat:'', name:'', category:'plumbing', title:'', description:'', priority:'Medium' });
+      setShowForm(false);
+      await load();
+    } catch (e) { setError(e.message); }
+  };
+
+  const sendReply = async (id) => {
     if (!replyText.trim()) return;
-    setComplaints(complaints.map(c => c.id === id
-      ? { ...c, replies: [...c.replies, { by: 'Admin', msg: replyText.trim(), time: 'Just now' }] }
-      : c
-    ));
-    if (selected?.id === id) {
-      setSelected(prev => ({
-        ...prev,
-        replies: [...prev.replies, { by: 'Admin', msg: replyText.trim(), time: 'Just now' }]
-      }));
-    }
-    setReplyText('');
+    try {
+      await apiFetch(`/api/complaints/${id}/reply`, { method: 'POST', body: JSON.stringify({ message: replyText.trim(), replied_by: 'Admin' }) });
+      setReplyText('');
+      await load();
+      const res = await apiFetch(`/api/complaints/${id}`);
+      setSelected(prev => prev && { ...prev, status: res.complaint.status, replies: (res.replies || []).map(mapReply) });
+    } catch (e) { setError(e.message); }
   };
 
-  const changeStatus = (id, status) => {
-    setComplaints(complaints.map(c => c.id === id ? { ...c, status } : c));
-    if (selected?.id === id) setSelected(prev => ({ ...prev, status }));
+  const changeStatus = async (id, status) => {
+    try {
+      await apiFetch(`/api/complaints/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      setComplaints(cs => cs.map(c => c.id === id ? { ...c, status } : c));
+      setSelected(prev => prev && prev.id === id ? { ...prev, status } : prev);
+    } catch (e) { setError(e.message); }
   };
 
   return (
     <div>
+      {error && <div className="card" style={{ marginBottom:14, color:'var(--red)', fontSize:13 }}>⚠️ {error}</div>}
       {/* Top actions */}
       <div style={{ display:'flex', gap:10, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ position:'relative', maxWidth:280 }}>
@@ -247,7 +231,7 @@ export default function Complaints() {
           <span style={{ fontWeight:700, fontSize:14.5, color:'var(--white)' }}>🎫 All Complaints ({filtered.length})</span>
         </div>
         {filtered.length === 0 && (
-          <div style={{ textAlign:'center', padding:'50px 0', color:'var(--muted)' }}>No complaints found.</div>
+          <div style={{ textAlign:'center', padding:'50px 0', color:'var(--muted)' }}>{loading ? 'Loading...' : 'No complaints yet. Residents can raise them from the resident portal, or you can raise one here.'}</div>
         )}
         {filtered.map(c => {
           const sc = STATUS_CONFIG[c.status] || STATUS_CONFIG.Open;
@@ -259,7 +243,7 @@ export default function Complaints() {
             }}
               onMouseEnter={e=>e.currentTarget.style.background='rgba(255,255,255,0.02)'}
               onMouseLeave={e=>e.currentTarget.style.background='transparent'}
-              onClick={()=>setSelected(c)}>
+              onClick={()=>openComplaint(c)}>
               <div style={{ fontSize:28, flexShrink:0, marginTop:2 }}>{getCatEmoji(c.category)}</div>
               <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:12, marginBottom:6 }}>
@@ -277,7 +261,7 @@ export default function Complaints() {
                   <span>🏠 {c.flat} · {c.name}</span>
                   <span>📂 {getCatLabel(c.category)}</span>
                   <span>📅 {c.date} {c.time}</span>
-                  <span style={{ display:'flex', alignItems:'center', gap:4 }}><MessageSquare size={12}/> {c.replies.length} replies</span>
+                  <span style={{ display:'flex', alignItems:'center', gap:4 }}><MessageSquare size={12}/> {c.replyCount} replies</span>
                 </div>
               </div>
             </div>

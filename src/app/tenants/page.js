@@ -1,28 +1,95 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, Plus, X, Phone, Mail, Users, Home } from 'lucide-react';
-import { tenants as initialTenants } from '../../lib/data';
+import apiFetch from '../../lib/api';
+
+const EMPTY_FORM = { flat: '', name: '', phone: '', email: '', members: '', status: 'Active' };
+const fmtDate = d => {
+  if (!d) return '—';
+  const x = new Date(d);
+  return isNaN(x) ? '—' : x.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+};
 
 export default function Tenants() {
-  const [tenants, setTenants] = useState(initialTenants);
+  const [tenants, setTenants] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [showForm, setShowForm] = useState(false);
   const [selected, setSelected] = useState(null);
-  const [form, setForm] = useState({ flat: '', name: '', phone: '', email: '', members: '', status: 'Active' });
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  const load = async () => {
+    try {
+      const [tRes, mRes] = await Promise.all([
+        apiFetch('/api/tenants'),
+        apiFetch('/api/maintenance').catch(() => ({ records: [] })),
+      ]);
+      const dues = {};
+      (mRes.records || []).forEach(r => {
+        if (r.status !== 'Paid' && r.tenant_id) dues[r.tenant_id] = (dues[r.tenant_id] || 0) + Number(r.amount || 0);
+      });
+      setTenants((tRes.tenants || []).map(t => ({ ...t, dues: dues[t.id] || 0 })));
+      setError('');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
 
   const filtered = tenants.filter(t => {
     const q = search.toLowerCase();
-    const matchSearch = t.name.toLowerCase().includes(q) || t.flat.toLowerCase().includes(q) || t.phone.includes(q);
+    const matchSearch = (t.name || '').toLowerCase().includes(q) || (t.flat || '').toLowerCase().includes(q) || (t.phone || '').includes(q);
     const matchFilter = filter === 'All' || t.status === filter || (filter === 'Dues' && t.dues > 0);
     return matchSearch && matchFilter;
   });
 
-  const addTenant = () => {
-    if (!form.flat || !form.name) return;
-    setTenants([...tenants, { ...form, id: Date.now(), dues: 0, joinDate: 'Apr 2025', members: Number(form.members) || 1 }]);
-    setForm({ flat: '', name: '', phone: '', email: '', members: '', status: 'Active' });
-    setShowForm(false);
+  const addTenant = async () => {
+    if (!form.flat || !form.name) { setError('Flat number and name are required.'); return; }
+    setSaving(true);
+    try {
+      await apiFetch('/api/tenants', {
+        method: 'POST',
+        body: JSON.stringify({ ...form, members: Number(form.members) || 1 }),
+      });
+      setForm(EMPTY_FORM);
+      setShowForm(false);
+      setError('');
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteTenant = async (t) => {
+    if (!window.confirm(`Delete ${t.name} (${t.flat})?`)) return;
+    try {
+      await apiFetch(`/api/tenants/${t.id}`, { method: 'DELETE' });
+      setSelected(null);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  const toggleStatus = async (t) => {
+    try {
+      await apiFetch(`/api/tenants/${t.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ ...t, status: t.status === 'Active' ? 'Inactive' : 'Active' }),
+      });
+      setSelected(null);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
   };
 
   return (
@@ -40,6 +107,12 @@ export default function Tenants() {
           <Plus size={14} /> Add Tenant
         </button>
       </div>
+
+      {error && (
+        <div style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--red)', padding: '10px 14px', borderRadius: 10, marginBottom: 14, fontSize: 13, fontWeight: 600 }}>
+          {error}
+        </div>
+      )}
 
       {/* Add form */}
       {showForm && (
@@ -77,7 +150,7 @@ export default function Tenants() {
               </select>
             </div>
           </div>
-          <button className="btn btn-primary" onClick={addTenant} style={{ marginTop: 4 }}>Save Tenant</button>
+          <button className="btn btn-primary" onClick={addTenant} disabled={saving} style={{ marginTop: 4 }}>{saving ? 'Saving...' : 'Save Tenant'}</button>
         </div>
       )}
 
@@ -99,7 +172,7 @@ export default function Tenants() {
       <div className="card">
         <div className="card-title">
           <span>👥 All Tenants ({filtered.length})</span>
-          <span className="tag">₹2,500 / month per flat</span>
+          <span className="tag">{tenants.length} registered</span>
         </div>
         <div className="table-wrap">
           <table>
@@ -124,7 +197,7 @@ export default function Tenants() {
                       ? <span style={{ color: 'var(--red)', fontWeight: 700 }}>₹{t.dues.toLocaleString()}</span>
                       : <span style={{ color: 'var(--accent)', fontWeight: 700 }}>Clear</span>}
                   </td>
-                  <td style={{ color: 'var(--muted)', fontSize: 13 }}>{t.joinDate}</td>
+                  <td style={{ color: 'var(--muted)', fontSize: 13 }}>{fmtDate(t.join_date)}</td>
                   <td>
                     <button className="btn btn-outline btn-sm" onClick={() => setSelected(t)}>View</button>
                   </td>
@@ -132,8 +205,14 @@ export default function Tenants() {
               ))}
             </tbody>
           </table>
-          {filtered.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>No tenants found.</div>
+          {loading && (
+            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>Loading tenants...</div>
+          )}
+          {!loading && tenants.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>No tenants yet — add your first one.</div>
+          )}
+          {!loading && tenants.length > 0 && filtered.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>No tenants match your search.</div>
           )}
         </div>
       </div>
@@ -145,7 +224,7 @@ export default function Tenants() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
               <div>
                 <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--white)' }}>{selected.name}</div>
-                <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 3 }}>Flat {selected.flat} · Joined {selected.joinDate}</div>
+                <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 3 }}>Flat {selected.flat} · Joined {fmtDate(selected.join_date)}</div>
               </div>
               <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}><X size={20} /></button>
             </div>
@@ -153,8 +232,8 @@ export default function Tenants() {
               {[
                 { icon: <Home size={15} />,  label: 'Flat',     value: selected.flat },
                 { icon: <Users size={15} />, label: 'Members',  value: selected.members },
-                { icon: <Phone size={15} />, label: 'Phone',    value: selected.phone },
-                { icon: <Mail size={15} />,  label: 'Email',    value: selected.email },
+                { icon: <Phone size={15} />, label: 'Phone',    value: selected.phone || '—' },
+                { icon: <Mail size={15} />,  label: 'Email',    value: selected.email || '—' },
               ].map(f => (
                 <div key={f.label} style={{ background: '#F1F5F9', borderRadius: 10, padding: '12px 16px' }}>
                   <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 5, display: 'flex', alignItems: 'center', gap: 6 }}>{f.icon} {f.label}</div>
@@ -169,8 +248,10 @@ export default function Tenants() {
               </span>
             </div>
             <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Send Message</button>
-              <button className="btn btn-outline" style={{ flex: 1, justifyContent: 'center' }}>View History</button>
+              <button className="btn btn-outline" style={{ flex: 1, justifyContent: 'center' }} onClick={() => toggleStatus(selected)}>
+                Mark {selected.status === 'Active' ? 'Inactive' : 'Active'}
+              </button>
+              <button className="btn btn-outline" style={{ flex: 1, justifyContent: 'center', color: 'var(--red)' }} onClick={() => deleteTenant(selected)}>Delete</button>
             </div>
           </div>
         </div>

@@ -1,12 +1,36 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import { CreditCard, Smartphone, Banknote, CheckCircle, AlertCircle, Clock, Download, X } from 'lucide-react';
-import { payments as initialPayments } from '../../lib/data';
 
 export default function Payments() {
-  const [payments, setPayments] = useState(initialPayments);
+  const [payments, setPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [filter, setFilter] = useState('All');
   const [showUPI, setShowUPI] = useState(null);
+
+  const fmt = d => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'; };
+  const load = async () => {
+    try {
+      const res = await apiFetch('/api/maintenance');
+      setPayments((res.records || []).map(r => ({
+        id: r.id, flat: r.flat, name: r.name || '-', amount: Number(r.amount) || 0, month: r.month,
+        status: r.status === 'Paid' ? 'Success' : r.status,
+        date: fmt(r.paid_on), mode: r.mode || '-', txnId: r.txn_id || '-',
+      })));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const markPaid = async (id, mode) => {
+    try {
+      await apiFetch(`/api/maintenance/${id}/mark-paid`, { method: 'PUT', body: JSON.stringify({ mode }) });
+      await load();
+    } catch (e) { setError(e.message); }
+  };
 
   const statusColor  = s => s === 'Success' ? 'var(--accent)' : s === 'Overdue' ? 'var(--red)' : 'var(--gold)';
   const statusBadge  = s => s === 'Success' ? 'badge-green' : s === 'Overdue' ? 'badge-red' : 'badge-gold';
@@ -16,16 +40,11 @@ export default function Payments() {
   const collected = payments.filter(p => p.status === 'Success').reduce((s, p) => s + p.amount, 0);
   const pending   = payments.filter(p => p.status !== 'Success').reduce((s, p) => s + p.amount, 0);
 
-  const handlePayNow = (id) => {
-    setPayments(payments.map(p => p.id === id
-      ? { ...p, status: 'Success', date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), mode: 'UPI', txnId: `PAY${String(id).padStart(3,'0')}` }
-      : p
-    ));
-    setShowUPI(null);
-  };
+  const handlePayNow = async (id) => { await markPaid(id, 'UPI'); setShowUPI(null); };
 
   return (
     <div>
+      {error && <div className="card" style={{ marginBottom:14, color:'var(--red)', fontSize:13 }}>⚠️ {error}</div>}
       {/* Filter tabs */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 18, alignItems: 'center', flexWrap: 'wrap' }}>
         {['All', 'Success', 'Pending', 'Overdue'].map(f => (
@@ -67,7 +86,7 @@ export default function Payments() {
       <div className="card">
         <div className="card-title">
           <span>💰 Payment History</span>
-          <span className="tag">April 2025</span>
+          <span className="tag">All months</span>
         </div>
         <div className="table-wrap">
           <table>
@@ -75,6 +94,9 @@ export default function Payments() {
               <tr>{['Flat', 'Tenant', 'Amount', 'Date', 'Mode', 'Status', 'Txn ID', 'Action'].map(h => <th key={h}>{h}</th>)}</tr>
             </thead>
             <tbody>
+              {filtered.length === 0 && (
+                <tr><td colSpan={8} style={{ textAlign:'center', padding:'40px 0', color:'var(--muted)' }}>{loading ? 'Loading...' : 'No payments yet. Bills appear here after you generate maintenance bills.'}</td></tr>
+              )}
               {filtered.map(p => (
                 <tr key={p.id}>
                   <td><span className="badge badge-blue" style={{ fontWeight: 700 }}>{p.flat}</span></td>
@@ -100,7 +122,7 @@ export default function Payments() {
                           <Smartphone size={13} /> Pay via UPI
                         </button>
                         <button className="btn btn-sm" style={{ background: 'rgba(245,158,11,0.15)', color: 'var(--gold)', border: 'none' }}
-                          onClick={() => setPayments(payments.map(x => x.id === p.id ? { ...x, status: 'Success', date: 'Today', mode: 'Cash', txnId: `CASH${p.id}` } : x))}>
+                          onClick={() => markPaid(p.id, 'Cash')}>
                           Cash
                         </button>
                       </div>
@@ -136,9 +158,9 @@ export default function Payments() {
               <div style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 4 }}>Scan & Pay via UPI</div>
               <div style={{ fontWeight: 800, fontSize: 24, color: 'var(--accent)', marginBottom: 8 }}>₹{showUPI.amount.toLocaleString()}</div>
               <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                {showUPI.name} · Flat {showUPI.flat} · April 2025 Maintenance
+                {showUPI.name} · Flat {showUPI.flat} · {showUPI.month} Maintenance
               </div>
-              <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>UPI: secretary@sunrise.upi</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Online UPI collection needs a connected Razorpay account. Use this to record a UPI payment you already received.</div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, margin: '16px 0' }}>
@@ -150,7 +172,7 @@ export default function Payments() {
             </div>
 
             <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', marginTop: 4 }} onClick={() => handlePayNow(showUPI.id)}>
-              <CheckCircle size={15} /> Confirm Payment Received
+              <CheckCircle size={15} /> Record UPI Payment Received
             </button>
           </div>
         </div>

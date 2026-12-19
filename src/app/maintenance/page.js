@@ -1,24 +1,21 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import { exportToCSV, exportToExcel, ExportButtons } from '../../lib/export';
 import { Plus, Search, CheckCircle, Clock, AlertCircle, X, Download } from 'lucide-react';
 
-const MONTHS = ['April 2025','March 2025','February 2025','January 2025','December 2024','November 2024'];
-
-const initialRecords = [
-  { id:1,  flat:'A-101', name:'Ramesh Sharma',   month:'April 2025',    amount:2500, status:'Paid',    paidOn:'2 Apr 2025',  method:'UPI'  },
-  { id:2,  flat:'A-102', name:'Priya Mehta',      month:'April 2025',    amount:2500, status:'Pending', paidOn:'-',           method:'-'    },
-  { id:3,  flat:'B-201', name:'Anjali Verma',     month:'April 2025',    amount:2500, status:'Paid',    paidOn:'1 Apr 2025',  method:'UPI'  },
-  { id:4,  flat:'B-202', name:'Suresh Patel',     month:'April 2025',    amount:2500, status:'Overdue', paidOn:'-',           method:'-'    },
-  { id:5,  flat:'C-301', name:'Neha Singh',       month:'April 2025',    amount:2500, status:'Paid',    paidOn:'3 Apr 2025',  method:'Cash' },
-  { id:6,  flat:'C-302', name:'Vikram Joshi',     month:'April 2025',    amount:2500, status:'Pending', paidOn:'-',           method:'-'    },
-  { id:7,  flat:'D-401', name:'Meena Iyer',       month:'April 2025',    amount:2500, status:'Paid',    paidOn:'1 Apr 2025',  method:'UPI'  },
-  { id:8,  flat:'D-402', name:'Arjun Nair',       month:'April 2025',    amount:2500, status:'Overdue', paidOn:'-',           method:'-'    },
-  { id:9,  flat:'A-101', name:'Ramesh Sharma',    month:'March 2025',    amount:2500, status:'Paid',    paidOn:'3 Mar 2025',  method:'UPI'  },
-  { id:10, flat:'A-102', name:'Priya Mehta',      month:'March 2025',    amount:2500, status:'Paid',    paidOn:'5 Mar 2025',  method:'UPI'  },
-  { id:11, flat:'B-202', name:'Suresh Patel',     month:'March 2025',    amount:2500, status:'Overdue', paidOn:'-',           method:'-'    },
-  { id:12, flat:'B-201', name:'Anjali Verma',     month:'March 2025',    amount:2500, status:'Paid',    paidOn:'2 Mar 2025',  method:'Cash' },
-];
+const monthLabel = d => d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+const buildMonths = () => {
+  const now = new Date();
+  return Array.from({ length: 8 }, (_, i) => monthLabel(new Date(now.getFullYear(), now.getMonth() + 1 - i, 1)));
+};
+const MONTHS = buildMonths();
+const CURRENT_MONTH = monthLabel(new Date());
+const fmtDate = d => {
+  if (!d) return '-';
+  const x = new Date(d);
+  return isNaN(x) ? '-' : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
 
 const STATUS_CONFIG = {
   Paid:    { badge:'badge-green', icon:<CheckCircle size={12}/>, color:'var(--accent)'  },
@@ -27,50 +24,65 @@ const STATUS_CONFIG = {
 };
 
 export default function Maintenance() {
-  const [records, setRecords] = useState(initialRecords);
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error,   setError]   = useState('');
+  const [busy,    setBusy]    = useState(false);
   const [search,  setSearch]  = useState('');
-  const [month,   setMonth]   = useState('April 2025');
+  const [month,   setMonth]   = useState(CURRENT_MONTH);
   const [status,  setStatus]  = useState('All');
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ flat:'', name:'', month:'April 2025', amount:2500 });
+  const [form, setForm] = useState({ flat:'', name:'', month:CURRENT_MONTH, amount:2500 });
+
+  const load = async () => {
+    try {
+      const res = await apiFetch('/api/maintenance');
+      setRecords((res.records || []).map(r => ({
+        ...r, amount: Number(r.amount) || 0, paidOn: fmtDate(r.paid_on), method: r.mode || '-',
+      })));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
 
   const filtered = records.filter(r => {
     const q = search.toLowerCase();
-    const matchSearch = !search || r.flat.toLowerCase().includes(q) || r.name.toLowerCase().includes(q);
+    const matchSearch = !search || (r.flat||'').toLowerCase().includes(q) || (r.name||'').toLowerCase().includes(q);
     const matchMonth  = month === 'All' || r.month === month;
     const matchStatus = status === 'All' || r.status === status;
     return matchSearch && matchMonth && matchStatus;
   });
 
-  const markPaid = (id) => {
-    setRecords(records.map(r => r.id === id
-      ? { ...r, status:'Paid', paidOn: new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}), method:'Cash' }
-      : r));
+  const run = async fn => {
+    setBusy(true);
+    try { await fn(); await load(); setError(''); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
   };
 
+  const markPaid = id => run(() => apiFetch(`/api/maintenance/${id}/mark-paid`, {
+    method: 'PUT', body: JSON.stringify({ mode: 'Cash' }),
+  }));
+
   const bulkGenerate = () => {
-    const flats = [
-      { flat:'A-101', name:'Ramesh Sharma' }, { flat:'A-102', name:'Priya Mehta' },
-      { flat:'B-201', name:'Anjali Verma' },  { flat:'B-202', name:'Suresh Patel' },
-      { flat:'C-301', name:'Neha Singh' },    { flat:'C-302', name:'Vikram Joshi' },
-      { flat:'D-401', name:'Meena Iyer' },    { flat:'D-402', name:'Arjun Nair' },
-    ];
-    const newMonth = 'May 2025';
-    const exists   = records.filter(r => r.month === newMonth);
-    if (exists.length > 0) { alert(`Bills for ${newMonth} already exist!`); return; }
-    const newBills = flats.map((f, i) => ({
-      id: Date.now() + i, ...f, month: newMonth,
-      amount:2500, status:'Pending', paidOn:'-', method:'-',
-    }));
-    setRecords([...newBills, ...records]);
-    alert(`✅ ${newBills.length} bills generated for ${newMonth}`);
+    const target = month === 'All' ? CURRENT_MONTH : month;
+    if (!confirm(`Generate ${target} bills for all active tenants?`)) return;
+    run(async () => {
+      const res = await apiFetch('/api/maintenance/bulk-generate', {
+        method: 'POST', body: JSON.stringify({ month: target, amount: 2500 }),
+      });
+      alert(res.message || 'Done');
+    });
   };
 
   const addRecord = () => {
-    if (!form.flat || !form.name) return;
-    setRecords([{ ...form, id:Date.now(), status:'Pending', paidOn:'-', method:'-' }, ...records]);
-    setForm({ flat:'', name:'', month:'April 2025', amount:2500 });
-    setShowForm(false);
+    if (!form.flat || !form.name) { setError('Flat and resident name are required.'); return; }
+    run(async () => {
+      await apiFetch('/api/maintenance', { method: 'POST', body: JSON.stringify(form) });
+      setForm({ flat:'', name:'', month:CURRENT_MONTH, amount:2500 });
+      setShowForm(false);
+    });
   };
 
   // Prepare export data — clean column names
@@ -95,6 +107,7 @@ export default function Maintenance() {
 
   return (
     <div>
+      {error && <div className="card" style={{ marginBottom:14, color:'var(--red)', fontSize:13 }}>⚠️ {error}</div>}
       {/* Top actions */}
       <div style={{ display:'flex', gap:10, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ position:'relative', maxWidth:260 }}>
@@ -114,11 +127,11 @@ export default function Maintenance() {
           {/* Export buttons */}
           <ExportButtons
             data={getExportData()}
-            filename={`maintenance_${month.replace(' ','_')}`}
+            filename={`maintenance_${String(month).replace(' ','_')}`}
             title={`Maintenance Report — ${month}`}
           />
           <button className="btn btn-sm" style={{ background:'rgba(124,58,237,0.1)', color:'var(--accent2)', border:'1px solid rgba(124,58,237,0.2)' }}
-            onClick={bulkGenerate}>
+            onClick={bulkGenerate} disabled={busy}>
             ⚡ Bulk Generate
           </button>
           <button className="btn btn-primary btn-sm" onClick={() => setShowForm(!showForm)}>
@@ -192,7 +205,7 @@ export default function Maintenance() {
             </thead>
             <tbody>
               {filtered.length === 0 && (
-                <tr><td colSpan={8} style={{ textAlign:'center', padding:'40px 0', color:'var(--muted)' }}>No records found</td></tr>
+                <tr><td colSpan={8} style={{ textAlign:'center', padding:'40px 0', color:'var(--muted)' }}>{loading ? 'Loading...' : 'No bills yet — click “Bulk Generate” to create this month’s bills for all tenants, or add a record.'}</td></tr>
               )}
               {filtered.map(r => {
                 const sc = STATUS_CONFIG[r.status] || STATUS_CONFIG.Pending;
@@ -212,7 +225,7 @@ export default function Maintenance() {
                     <td>
                       {r.status !== 'Paid' && (
                         <button className="btn btn-sm" style={{ background:'rgba(22,163,74,0.1)', color:'var(--accent)', border:'1px solid rgba(22,163,74,0.2)', fontSize:11 }}
-                          onClick={() => markPaid(r.id)}>
+                          onClick={() => markPaid(r.id)} disabled={busy}>
                           <CheckCircle size={12}/> Mark Paid
                         </button>
                       )}

@@ -1,10 +1,15 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, X, Pin, Trash2 } from 'lucide-react';
-import { announcements as initialAnnouncements } from '../../lib/data';
+import apiFetch from '../../lib/api';
+
+const fmtDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 export default function Announcements() {
-  const [items, setItems] = useState(initialAnnouncements);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [filter, setFilter] = useState('All');
   const [form, setForm] = useState({ title: '', body: '', type: 'info', by: 'Society Admin' });
@@ -13,22 +18,45 @@ export default function Announcements() {
   const typeBanner = t => t === 'urgent' ? 'announce-urgent' : t === 'event' ? 'announce-event' : 'announce-info';
   const typeEmoji  = t => t === 'urgent' ? '⚠️' : t === 'event' ? '📅' : 'ℹ️';
 
-  const post = () => {
+  const load = async () => {
+    try {
+      const data = await apiFetch('/api/announcements');
+      setItems((data.announcements || []).map(a => ({ ...a, type: a.type || 'info', by: a.posted_by || 'Society Admin', date: fmtDate(a.created_at) })));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const post = async () => {
     if (!form.title || !form.body) return;
-    const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-    setItems([{ ...form, id: Date.now(), date: today, pinned: false }, ...items]);
-    setForm({ title: '', body: '', type: 'info', by: 'Society Admin' });
-    setShowForm(false);
+    setSaving(true);
+    try {
+      await apiFetch('/api/announcements', { method: 'POST', body: JSON.stringify({ title: form.title, body: form.body, type: form.type, posted_by: form.by }) });
+      setForm({ title: '', body: '', type: 'info', by: 'Society Admin' });
+      setShowForm(false);
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setSaving(false); }
   };
 
-  const remove = id => setItems(items.filter(a => a.id !== id));
-  const togglePin = id => setItems(items.map(a => a.id === id ? { ...a, pinned: !a.pinned } : a));
+  const remove = async id => {
+    try { await apiFetch(`/api/announcements/${id}`, { method: 'DELETE' }); await load(); }
+    catch (e) { setError(e.message); }
+  };
+  const togglePin = async id => {
+    try { await apiFetch(`/api/announcements/${id}/pin`, { method: 'PATCH' }); await load(); }
+    catch (e) { setError(e.message); }
+  };
 
   const filtered = items.filter(a => filter === 'All' || a.type === filter.toLowerCase() || (filter === 'Pinned' && a.pinned));
   const sorted   = [...filtered].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 
   return (
     <div>
+      {error && (
+        <div style={{ background: 'rgba(220,38,38,0.08)', color: 'var(--red)', padding: '10px 14px', borderRadius: 8, marginBottom: 14, fontSize: 13 }}>{error}</div>
+      )}
       {/* Actions */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 18, alignItems: 'center', flexWrap: 'wrap' }}>
         {['All', 'Urgent', 'Event', 'Info', 'Pinned'].map(f => (
@@ -68,7 +96,7 @@ export default function Announcements() {
               <input placeholder="Society Admin" value={form.by} onChange={e => setForm({ ...form, by: e.target.value })} />
             </div>
           </div>
-          <button className="btn btn-primary" onClick={post}>📢 Post Announcement</button>
+          <button className="btn btn-primary" onClick={post} disabled={saving}>{saving ? 'Posting...' : '📢 Post Announcement'}</button>
         </div>
       )}
 
@@ -97,7 +125,7 @@ export default function Announcements() {
                 {a.pinned && <Pin size={13} style={{ color: 'var(--gold)' }} />}
               </div>
               <span className="badge" style={{ background: `${typeColor(a.type)}20`, color: typeColor(a.type), flexShrink: 0 }}>
-                {a.type.toUpperCase()}
+                {(a.type || 'info').toUpperCase()}
               </span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--text)', marginTop: 6, lineHeight: 1.6 }}>{a.body}</div>
@@ -117,8 +145,13 @@ export default function Announcements() {
         </div>
       ))}
 
-      {sorted.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)' }}>No announcements found.</div>
+      {loading && (
+        <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)' }}>Loading announcements...</div>
+      )}
+      {!loading && sorted.length === 0 && (
+        <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)' }}>
+          {items.length === 0 ? 'No announcements yet. Click "New Announcement" to post your first one.' : 'No announcements found.'}
+        </div>
       )}
     </div>
   );

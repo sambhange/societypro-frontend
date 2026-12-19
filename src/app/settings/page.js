@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Building2, User, Lock, Bell, CreditCard,
   Save, Eye, EyeOff, CheckCircle
@@ -12,6 +12,8 @@ const TABS = [
   { id: 'notifications', label: 'Notifications',    icon: Bell       },
   { id: 'billing',       label: 'Plan & Billing',   icon: CreditCard },
 ];
+
+const PRICE = { starter: 25, standard: 40, premium: 60 };
 
 // ── Moved OUTSIDE main component — fixes the typing bug ──────────────────────
 const Field = ({ label, value, onChange, type = 'text', placeholder = '', disabled = false }) => (
@@ -54,24 +56,41 @@ export default function Settings() {
   const [showNew, setShowNew] = useState(false);
 
   const [society, setSociety] = useState({
-    name:        'Sunrise Residency',
-    address:     'Plot 12, Sector 7, Andheri West',
-    city:        'Mumbai',
-    state:       'Maharashtra',
-    pincode:     '400053',
-    total_flats: 48,
-    wings:       'A, B, C, D',
-    reg_number:  'MH/MUM/CHS/12345',
-    established: '2015',
+    name: '', address: '', city: '', state: '', pincode: '',
+    total_flats: '', wings: '', reg_number: '', established: '', plan: 'starter',
   });
 
   const [account, setAccount] = useState({
-    name:  'Rajesh Kumar',
-    email: 'admin@sunrise.in',
-    phone: '9820012345',
-    role:  'Society Secretary',
-    flat:  'A-101',
+    name: '', email: '', phone: '', role: 'Society Secretary', flat: '',
   });
+
+  // Load this society's / admin's own details (saved at login / register)
+  useEffect(() => {
+    try {
+      const soc = JSON.parse(localStorage.getItem('society') || 'null');
+      if (soc) setSociety(s => ({
+        ...s,
+        name: soc.name || '', city: soc.city || '', state: soc.state || '',
+        total_flats: soc.total_flats || '', plan: soc.plan || 'starter',
+        address: soc.address || '', pincode: soc.pincode || '',
+        wings: Array.isArray(soc.wings) ? soc.wings.join(', ') : (soc.wings || ''),
+      }));
+      const u = JSON.parse(localStorage.getItem('user') || 'null');
+      if (u) setAccount(a => ({
+        ...a, name: u.name || '', email: u.email || '', phone: u.phone || '',
+        role: u.role === 'secretary' ? 'Society Secretary' : (u.role || a.role),
+      }));
+    } catch (_) {}
+  }, []);
+
+  // Local save (no settings endpoint on the backend yet): keep in this browser
+  const saveSociety = () => {
+    try {
+      const old = JSON.parse(localStorage.getItem('society') || '{}');
+      localStorage.setItem('society', JSON.stringify({ ...old, ...society, total_flats: Number(society.total_flats) || 0 }));
+    } catch (_) {}
+    showSaved();
+  };
 
   const [password, setPassword] = useState({
     current: '',
@@ -157,7 +176,7 @@ export default function Settings() {
                   onChange={e => setSociety({ ...society, address: e.target.value })}/>
               </div>
             </div>
-            <button className="btn btn-primary" onClick={showSaved}>
+            <button className="btn btn-primary" onClick={saveSociety}>
               <Save size={14}/> Save Society Details
             </button>
           </div>
@@ -174,12 +193,12 @@ export default function Settings() {
               <div style={{ width:64, height:64, borderRadius:'50%', background:'var(--accent)',
                 display:'flex', alignItems:'center', justifyContent:'center',
                 fontSize:22, fontWeight:800, color:'white', flexShrink:0 }}>
-                {account.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                {(account.name || '?').split(' ').map(n => n[0]).join('').slice(0, 2)}
               </div>
               <div>
-                <div style={{ fontWeight:800, fontSize:17, color:'var(--white)' }}>{account.name}</div>
+                <div style={{ fontWeight:800, fontSize:17, color:'var(--white)' }}>{account.name || 'Your name'}</div>
                 <div style={{ fontSize:13, color:'var(--muted)', marginTop:3 }}>{account.role}</div>
-                <div style={{ fontSize:12, color:'var(--accent)', marginTop:2 }}>Flat {account.flat}</div>
+                {account.flat && <div style={{ fontSize:12, color:'var(--accent)', marginTop:2 }}>Flat {account.flat}</div>}
               </div>
             </div>
 
@@ -294,16 +313,16 @@ export default function Settings() {
                 background:'rgba(37,99,235,0.06)', border:'1px solid rgba(37,99,235,0.2)',
                 borderRadius:12, padding:'16px 20px', marginBottom:16 }}>
                 <div>
-                  <div style={{ fontSize:22, fontWeight:800, color:'var(--accent)' }}>Standard Plan</div>
+                  <div style={{ fontSize:22, fontWeight:800, color:'var(--accent)', textTransform:'capitalize' }}>{society.plan || 'starter'} Plan</div>
                   <div style={{ fontSize:13, color:'var(--muted)', marginTop:4 }}>
-                    ₹40 per flat × 48 flats = ₹1,920/month
+                    ₹{PRICE[society.plan] || 25} per flat × {Number(society.total_flats) || 0} flats = ₹{((PRICE[society.plan] || 25) * (Number(society.total_flats) || 0)).toLocaleString('en-IN')}/month
                   </div>
                   <div style={{ fontSize:12, color:'var(--accent)', fontWeight:600, marginTop:4 }}>
                     🟢 Active — Free Trial
                   </div>
                 </div>
                 <div style={{ marginLeft:'auto', textAlign:'right' }}>
-                  <div style={{ fontSize:28, fontWeight:800, color:'var(--accent)' }}>₹1,920</div>
+                  <div style={{ fontSize:28, fontWeight:800, color:'var(--accent)' }}>₹{((PRICE[society.plan] || 25) * (Number(society.total_flats) || 0)).toLocaleString('en-IN')}</div>
                   <div style={{ fontSize:12, color:'var(--muted)' }}>/month</div>
                 </div>
               </div>

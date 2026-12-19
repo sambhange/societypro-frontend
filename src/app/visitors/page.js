@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import {
   Plus, X, Search, Clock, CheckCircle, LogIn,
   LogOut, User, Phone, Home, Calendar, Eye,
@@ -16,23 +17,39 @@ const VISITOR_TYPES = [
 ];
 
 const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-const now   = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+const yesterday = new Date(Date.now() - 86400000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
-const initialVisitors = [
-  { id: 1,  name: 'Santosh Kumar',  mobile: '9758485685', flat: 'A-102', meetTo: 'Priya Mehta',    type: 'guest',    date: today, inTime: '9:05 AM',  outTime: '11:20 AM', status: 'CheckedOut', gate: 'Main', purpose: 'Personal visit', vehicleNo: '' },
-  { id: 2,  name: 'Swiggy Delivery',mobile: '9000012345', flat: 'B-201', meetTo: 'Anjali Verma',   type: 'delivery', date: today, inTime: '10:30 AM', outTime: '10:45 AM', status: 'CheckedOut', gate: 'Main', purpose: 'Food delivery', vehicleNo: '' },
-  { id: 3,  name: 'Ramu Kaka',      mobile: '9876500001', flat: 'C-301', meetTo: 'Neha Singh',     type: 'domestic', date: today, inTime: '8:00 AM',  outTime: null,       status: 'Inside',     gate: 'Main', purpose: 'House help', vehicleNo: '' },
-  { id: 4,  name: 'Akash Plumber',  mobile: '9123456780', flat: 'D-401', meetTo: 'Meena Iyer',     type: 'service',  date: today, inTime: '11:00 AM', outTime: null,       status: 'Inside',     gate: 'Main', purpose: 'Plumbing repair', vehicleNo: '' },
-  { id: 5,  name: 'Sunil Sharma',   mobile: '9988776655', flat: 'A-101', meetTo: 'Ramesh Sharma',  type: 'guest',    date: today, inTime: '2:15 PM',  outTime: null,       status: 'Inside',     gate: 'Main', purpose: 'Birthday party', vehicleNo: 'MH04-ZZ9988' },
-  { id: 6,  name: 'Amazon Courier', mobile: '1800123456', flat: 'B-202', meetTo: 'Suresh Patel',   type: 'delivery', date: '16 Apr 2025', inTime: '3:30 PM', outTime: '3:45 PM', status: 'CheckedOut', gate: 'Side', purpose: 'Parcel delivery', vehicleNo: '' },
-  { id: 7,  name: 'Deepa Bai',      mobile: '9765000088', flat: 'C-302', meetTo: 'Vikram Joshi',   type: 'domestic', date: '16 Apr 2025', inTime: '7:45 AM', outTime: '12:00 PM', status: 'CheckedOut', gate: 'Main', purpose: 'House help', vehicleNo: '' },
-  { id: 8,  name: 'Ola Cab Driver', mobile: '9001234567', flat: 'D-402', meetTo: 'Arjun Nair',     type: 'cab',      date: '16 Apr 2025', inTime: '6:00 PM', outTime: '6:05 PM', status: 'CheckedOut', gate: 'Main', purpose: 'Pickup', vehicleNo: 'MH01-OLA123' },
-];
+const fmtDate = d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const fmtTime = d => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+// API row -> shape used by this page
+const normalize = r => ({
+  id: r.id, name: r.name || '', mobile: r.mobile || '', flat: r.flat || '',
+  meetTo: r.meet_to || '', type: r.type || 'guest', purpose: r.purpose || '',
+  vehicleNo: r.vehicle_no || '', gate: r.gate || 'Main', status: r.status,
+  date: r.in_time ? fmtDate(r.in_time) : '',
+  inTime: r.in_time ? fmtTime(r.in_time) : '',
+  outTime: r.out_time ? fmtTime(r.out_time) : null,
+  rawIn: r.in_time, rawOut: r.out_time,
+});
 
 const TYPE_MAP = Object.fromEntries(VISITOR_TYPES.map(t => [t.id, t]));
 
 export default function Visitors() {
-  const [visitors, setVisitors] = useState(initialVisitors);
+  const [visitors, setVisitors] = useState([]);
+  const [loading, setLoading]   = useState(true);
+  const [error, setError]       = useState('');
+  const [saving, setSaving]     = useState(false);
+
+  const load = async () => {
+    try {
+      const d = await apiFetch('/api/visitors?limit=500');
+      setVisitors((d.visitors || []).map(normalize));
+      setError('');
+    } catch (e) { setError(e.message); }
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, []);
   const [search, setSearch]     = useState('');
   const [filterStatus, setFilterStatus]   = useState('All');
   const [filterType, setFilterType]       = useState('All');
@@ -55,47 +72,50 @@ export default function Visitors() {
     const matchStatus = filterStatus === 'All' || v.status === filterStatus;
     const matchType   = filterType === 'All'   || v.type === filterType;
     const matchDate   = filterDate === 'All'   || (filterDate === 'Today' && v.date === today) ||
-                        (filterDate === 'Yesterday' && v.date !== today);
+                        (filterDate === 'Yesterday' && v.date === yesterday);
     return matchSearch && matchStatus && matchType && matchDate;
   });
 
-  const checkIn = () => {
-    if (!form.name || !form.flat || !form.mobile) return;
-    setVisitors([{
-      ...form, id: Date.now(), date: today,
-      inTime: now(), outTime: null, status: 'Inside',
-    }, ...visitors]);
-    setForm({ name:'', mobile:'', flat:'', meetTo:'', type:'guest', purpose:'', vehicleNo:'', gate:'Main' });
-    setShowForm(false);
-  };
-
-  const checkOut = (id) => {
-    setVisitors(visitors.map(v =>
-      v.id === id ? { ...v, outTime: now(), status: 'CheckedOut' } : v
-    ));
-    if (selected?.id === id) setSelected(prev => ({ ...prev, outTime: now(), status: 'CheckedOut' }));
-  };
-
-  const getDuration = (inTime, outTime) => {
-    if (!outTime) return null;
+  const checkIn = async () => {
+    if (!form.name || !form.flat || !form.mobile) { setError('Name, mobile and flat are required.'); return; }
+    setSaving(true);
     try {
-      const toMins = t => {
-        const [time, meridiem] = t.split(' ');
-        let [h, m] = time.split(':').map(Number);
-        if (meridiem === 'PM' && h !== 12) h += 12;
-        if (meridiem === 'AM' && h === 12) h = 0;
-        return h * 60 + m;
-      };
-      const diff = toMins(outTime) - toMins(inTime);
-      if (diff <= 0) return null;
-      const hrs = Math.floor(diff / 60);
-      const mins = diff % 60;
-      return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
-    } catch { return null; }
+      await apiFetch('/api/visitors', { method: 'POST', body: JSON.stringify({
+        name: form.name, mobile: form.mobile, flat: form.flat, meet_to: form.meetTo,
+        type: form.type, purpose: form.purpose, vehicle_no: form.vehicleNo, gate: form.gate,
+      }) });
+      setForm({ name:'', mobile:'', flat:'', meetTo:'', type:'guest', purpose:'', vehicleNo:'', gate:'Main' });
+      setShowForm(false);
+      setError('');
+      await load();
+    } catch (e) { setError(e.message); }
+    setSaving(false);
+  };
+
+  const checkOut = async (id) => {
+    try {
+      await apiFetch(`/api/visitors/${id}/checkout`, { method: 'PATCH' });
+      setSelected(null);
+      await load();
+    } catch (e) { setError(e.message); }
+  };
+
+  const getDuration = (rawIn, rawOut) => {
+    if (!rawIn || !rawOut) return null;
+    const diff = Math.round((new Date(rawOut) - new Date(rawIn)) / 60000);
+    if (diff <= 0) return null;
+    const hrs = Math.floor(diff / 60), mins = diff % 60;
+    return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
   };
 
   return (
     <div>
+      {error && (
+        <div style={{ background:'rgba(239,68,68,0.1)', border:'1px solid rgba(239,68,68,0.3)', color:'var(--red)', borderRadius:10, padding:'10px 14px', marginBottom:14, fontSize:13 }}>
+          {error}
+        </div>
+      )}
+
       {/* Top actions */}
       <div style={{ display:'flex', gap:10, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ position:'relative', maxWidth:280 }}>
@@ -180,7 +200,7 @@ export default function Visitors() {
             </div>
           </div>
           <button className="btn btn-primary" onClick={checkIn}>
-            <LogIn size={15}/> Check In Visitor
+            <LogIn size={15}/> {saving ? 'Saving...' : 'Check In Visitor'}
           </button>
         </div>
       )}
@@ -191,7 +211,7 @@ export default function Visitors() {
           { label:"Today's Visitors",  value: todayVisitors.length,            color:'var(--accent2)', icon:'📅' },
           { label:'Currently Inside',  value: insideNow.length,                color:'var(--accent)',  icon:'🟢' },
           { label:"Today's Checkouts", value: todayVisitors.filter(v=>v.status==='CheckedOut').length, color:'var(--muted)', icon:'🔴' },
-          { label:'Total This Week',   value: visitors.length,                 color:'var(--gold)',    icon:'📊' },
+          { label:'Total Logged',      value: visitors.length,                 color:'var(--gold)',    icon:'📊' },
         ].map((s,i) => (
           <div key={i} className="stat-card">
             <div className="stat-icon">{s.icon}</div>
@@ -247,8 +267,13 @@ export default function Visitors() {
           <button className="btn btn-sm btn-outline" style={{ fontSize:12 }}>📤 Export</button>
         </div>
 
-        {displayVisitors.length === 0 && (
-          <div style={{ textAlign:'center', padding:'50px 0', color:'var(--muted)' }}>No visitor records found.</div>
+        {loading && (
+          <div style={{ textAlign:'center', padding:'50px 0', color:'var(--muted)' }}>Loading visitors...</div>
+        )}
+        {!loading && displayVisitors.length === 0 && (
+          <div style={{ textAlign:'center', padding:'50px 0', color:'var(--muted)' }}>
+            {visitors.length === 0 ? 'No visitors logged yet. Click "Log Visitor" to add the first entry.' : 'No visitor records found.'}
+          </div>
         )}
 
         <div className="table-wrap">
@@ -263,7 +288,7 @@ export default function Visitors() {
             <tbody>
               {displayVisitors.map(v => {
                 const vt = TYPE_MAP[v.type] || TYPE_MAP.other;
-                const duration = getDuration(v.inTime, v.outTime);
+                const duration = getDuration(v.rawIn, v.rawOut);
                 return (
                   <tr key={v.id}>
                     <td>
@@ -348,7 +373,7 @@ export default function Visitors() {
                 { icon:<Calendar size={13}/>, label:'Date',           value:selected.date },
                 { icon:<LogIn size={13}/>,    label:'Check In',       value:selected.inTime },
                 { icon:<LogOut size={13}/>,   label:'Check Out',      value:selected.outTime || 'Still inside' },
-                { icon:<Clock size={13}/>,    label:'Duration',       value:getDuration(selected.inTime, selected.outTime) || '—' },
+                { icon:<Clock size={13}/>,    label:'Duration',       value:getDuration(selected.rawIn, selected.rawOut) || '—' },
                 { icon:<Home size={13}/>,     label:'Gate',           value:`${selected.gate} Gate` },
               ].map(f => (
                 <div key={f.label} style={{ background:'#F1F5F9', borderRadius:8, padding:'10px 14px' }}>

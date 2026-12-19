@@ -1,31 +1,83 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, X, MapPin, Clock, Users, Bell } from 'lucide-react';
-import { meetings as initialMeetings } from '../../lib/data';
+import apiFetch from '../../lib/api';
+
+const fmtDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 export default function Meetings() {
-  const [meetings, setMeetings] = useState(initialMeetings);
+  const [meetings, setMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editId, setEditId] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [filter, setFilter] = useState('All');
   const [form, setForm] = useState({ title: '', date: '', time: '', venue: '', agenda: '' });
 
-  const save = () => {
+  const load = async () => {
+    try {
+      const data = await apiFetch('/api/meetings');
+      setMeetings((data.meetings || []).map(m => ({ ...m, status: m.status || 'Upcoming', attendees: m.attendees || 0 })));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const resetForm = () => { setForm({ title: '', date: '', time: '', venue: '', agenda: '' }); setEditId(null); setShowForm(false); };
+
+  const save = async () => {
     if (!form.title || !form.date) return;
-    setMeetings([{ ...form, id: Date.now(), status: 'Upcoming', attendees: 0 }, ...meetings]);
-    setForm({ title: '', date: '', time: '', venue: '', agenda: '' });
-    setShowForm(false);
+    setSaving(true);
+    try {
+      if (editId) {
+        const cur = meetings.find(x => x.id === editId) || {};
+        await apiFetch(`/api/meetings/${editId}`, { method: 'PUT', body: JSON.stringify({ ...form, status: cur.status || 'Upcoming', attendees: cur.attendees || 0, minutes: cur.minutes || null }) });
+      } else {
+        await apiFetch('/api/meetings', { method: 'POST', body: JSON.stringify(form) });
+      }
+      resetForm();
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setSaving(false); }
+  };
+
+  const startEdit = m => {
+    setForm({ title: m.title || '', date: m.date ? String(m.date).slice(0, 10) : '', time: m.time || '', venue: m.venue || '', agenda: m.agenda || '' });
+    setEditId(m.id);
+    setShowForm(true);
+  };
+
+  const complete = async m => {
+    const input = window.prompt('How many residents attended?', '0');
+    if (input === null) return;
+    const minutes = window.prompt('Meeting minutes (optional):', '') || '';
+    try {
+      await apiFetch(`/api/meetings/${m.id}/complete`, { method: 'PATCH', body: JSON.stringify({ attendees: parseInt(input, 10) || 0, minutes }) });
+      await load();
+    } catch (e) { setError(e.message); }
+  };
+
+  const remove = async m => {
+    if (!window.confirm(`Delete "${m.title}"?`)) return;
+    try { await apiFetch(`/api/meetings/${m.id}`, { method: 'DELETE' }); await load(); }
+    catch (e) { setError(e.message); }
   };
 
   const filtered = meetings.filter(m => filter === 'All' || m.status === filter);
 
   return (
     <div>
+      {error && (
+        <div style={{ background: 'rgba(220,38,38,0.08)', color: 'var(--red)', padding: '10px 14px', borderRadius: 8, marginBottom: 14, fontSize: 13 }}>{error}</div>
+      )}
       {/* Actions */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 18, alignItems: 'center' }}>
         {['All', 'Upcoming', 'Completed'].map(f => (
           <button key={f} className={`btn btn-sm ${filter === f ? 'btn-primary' : 'btn-outline'}`} onClick={() => setFilter(f)}>{f}</button>
         ))}
-        <button className="btn btn-primary btn-sm" onClick={() => setShowForm(!showForm)} style={{ marginLeft: 'auto' }}>
+        <button className="btn btn-primary btn-sm" onClick={() => { if (showForm) resetForm(); else setShowForm(true); }} style={{ marginLeft: 'auto' }}>
           <Plus size={14} /> Schedule Meeting
         </button>
       </div>
@@ -34,8 +86,8 @@ export default function Meetings() {
       {showForm && (
         <div className="card">
           <div className="card-title">
-            <span>📅 Schedule New Meeting</span>
-            <button onClick={() => setShowForm(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}><X size={18} /></button>
+            <span>{editId ? '✏️ Edit Meeting' : '📅 Schedule New Meeting'}</span>
+            <button onClick={resetForm} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}><X size={18} /></button>
           </div>
           <div className="form-grid-3" style={{ marginBottom: 14 }}>
             <div className="form-row col-span-3">
@@ -59,7 +111,7 @@ export default function Meetings() {
               <textarea placeholder="Meeting agenda and discussion points..." value={form.agenda} onChange={e => setForm({ ...form, agenda: e.target.value })} />
             </div>
           </div>
-          <button className="btn btn-primary" onClick={save}>📅 Save Meeting</button>
+          <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving...' : '📅 Save Meeting'}</button>
         </div>
       )}
 
@@ -88,13 +140,13 @@ export default function Meetings() {
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--muted)' }}>
-                📅 {m.date}
+                📅 {fmtDate(m.date)}
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--muted)' }}>
-                <Clock size={13} /> {m.time}
+                <Clock size={13} /> {m.time || '—'}
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--muted)' }}>
-                <MapPin size={13} /> {m.venue}
+                <MapPin size={13} /> {m.venue || '—'}
               </span>
               {m.attendees > 0 && (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--muted)' }}>
@@ -105,7 +157,7 @@ export default function Meetings() {
 
             <div style={{ background: '#F1F5F9', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--text)', lineHeight: 1.6, marginBottom: 14 }}>
               <span style={{ color: 'var(--muted)', fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Agenda: </span>
-              {m.agenda}
+              {m.agenda || '—'}
             </div>
 
             {m.status === 'Upcoming' && (
@@ -113,26 +165,32 @@ export default function Meetings() {
                 <button className="btn btn-primary btn-sm">
                   <Bell size={13} /> Send Reminder
                 </button>
-                <button className="btn btn-outline btn-sm">Edit</button>
+                <button className="btn btn-outline btn-sm" onClick={() => startEdit(m)}>Edit</button>
                 <button className="btn btn-sm" style={{ background: 'rgba(245,158,11,0.15)', color: 'var(--gold)', border: 'none' }}
-                  onClick={() => setMeetings(meetings.map(x => x.id === m.id ? { ...x, status: 'Completed', attendees: 32 } : x))}>
+                  onClick={() => complete(m)}>
                   Mark Complete
                 </button>
+                <button className="btn btn-sm" style={{ background: 'rgba(220,38,38,0.08)', color: 'var(--red)', border: 'none' }} onClick={() => remove(m)}>Delete</button>
               </div>
             )}
 
             {m.status === 'Completed' && (
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn btn-outline btn-sm">View Minutes</button>
-                <button className="btn btn-sm" style={{ background: 'rgba(59,130,246,0.15)', color: 'var(--accent2)', border: 'none' }}>Download PDF</button>
+                <button className="btn btn-outline btn-sm" onClick={() => window.alert(m.minutes ? m.minutes : 'No minutes recorded for this meeting.')}>View Minutes</button>
+                <button className="btn btn-sm" style={{ background: 'rgba(220,38,38,0.08)', color: 'var(--red)', border: 'none' }} onClick={() => remove(m)}>Delete</button>
               </div>
             )}
           </div>
         ))}
       </div>
 
-      {filtered.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)' }}>No meetings in this category.</div>
+      {loading && (
+        <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)' }}>Loading meetings...</div>
+      )}
+      {!loading && filtered.length === 0 && (
+        <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)' }}>
+          {meetings.length === 0 ? 'No meetings yet. Click "Schedule Meeting" to add your first one.' : 'No meetings in this category.'}
+        </div>
       )}
     </div>
   );
