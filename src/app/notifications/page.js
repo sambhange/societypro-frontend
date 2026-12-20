@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import {
   Send, Bell, CheckCircle, Clock, X,
   MessageSquare, Search, RefreshCw,
@@ -18,26 +19,6 @@ const SMS_TEMPLATES = [
   { id:'custom',            title:'Custom Message',             emoji:'✏️', category:'custom',        autoTrigger:'Manual only' },
 ];
 
-const TENANTS = [
-  { flat:'A-101', name:'Ramesh Sharma',  phone:'9823456710' },
-  { flat:'A-102', name:'Priya Mehta',    phone:'9876543210' },
-  { flat:'B-201', name:'Anjali Verma',   phone:'9765432198' },
-  { flat:'B-202', name:'Suresh Patel',   phone:'9654321987' },
-  { flat:'C-301', name:'Neha Singh',     phone:'9543219876' },
-  { flat:'C-302', name:'Vikram Joshi',   phone:'9432198765' },
-  { flat:'D-401', name:'Meena Iyer',     phone:'9321987654' },
-  { flat:'D-402', name:'Arjun Nair',     phone:'9210987643' },
-];
-
-const initialLogs = [
-  { id:1, type:'maintenance_due',  to:'9823456710', flat:'A-101', name:'Ramesh Sharma', message:'Dear Ramesh, Your maintenance of ₹2500 for April 2025 is pending...', status:'Delivered', date:'1 Apr 2025', time:'9:00 AM' },
-  { id:2, type:'payment_received', to:'9823456710', flat:'A-101', name:'Ramesh Sharma', message:'Dear Ramesh, ₹2500 received for April 2025. Txn: TXN001', status:'Delivered', date:'2 Apr 2025', time:'10:30 AM' },
-  { id:3, type:'announcement',     to:'ALL',        flat:'All',   name:'All Residents', message:'NOTICE: Water supply will be off on 30th Apr from 9AM–1PM.', status:'Delivered', date:'28 Apr 2025', time:'8:00 AM' },
-  { id:4, type:'visitor_alert',    to:'9765432198', flat:'B-201', name:'Anjali Verma',  message:'Dear Anjali, Your visitor has arrived at Main gate.', status:'Delivered', date:'17 Apr 2025', time:'8:00 AM' },
-  { id:5, type:'meeting_invite',   to:'ALL',        flat:'All',   name:'All Owners',    message:'AGM on 5 May 2025 at 6:30 PM, Community Hall. Please attend.', status:'Delivered', date:'25 Apr 2025', time:'10:00 AM' },
-  { id:6, type:'overdue_warning',  to:'9654321987', flat:'B-202', name:'Suresh Patel',  message:'REMINDER: Flat B-202 has ₹7500 overdue. Late fee may apply.', status:'Failed',    date:'10 Apr 2025', time:'10:00 AM' },
-];
-
 const STATUS_BADGE = { Delivered:'badge-green', Failed:'badge-red', Pending:'badge-gold' };
 
 const ToggleSwitch = ({ on, onChange, label, desc }) => (
@@ -54,7 +35,7 @@ const ToggleSwitch = ({ on, onChange, label, desc }) => (
 
 export default function Notifications() {
   const [tab, setTab]             = useState('send');
-  const [logs, setLogs]           = useState(initialLogs);
+  const [logs, setLogs]           = useState([]);
   const [filterStatus, setFilterStatus] = useState('All');
   const [search, setSearch]       = useState('');
   const [sending, setSending]     = useState(false);
@@ -64,6 +45,10 @@ export default function Notifications() {
   const [selectedFlats, setSelectedFlats] = useState([]);
   const [customMessage, setCustomMessage] = useState('');
   const [customPhone, setCustomPhone]     = useState('');
+  const [TENANTS, setTenants] = useState([]);
+  useEffect(() => {
+    apiFetch('/api/tenants').then(r => setTenants((r.tenants || []).filter(t => t.phone).map(t => ({ flat: t.flat, name: t.name, phone: t.phone })))).catch(() => {});
+  }, []);
 
   const [settings, setSettings] = useState({
     maintenance_reminder: true,
@@ -91,7 +76,7 @@ export default function Notifications() {
       id: Date.now() + i, type: selectedTemplate.id,
       to: t.phone, flat: t.flat, name: t.name,
       message: selectedTemplate.id === 'custom' ? customMessage : selectedTemplate.title + ' sent to ' + t.name,
-      status: 'Delivered', date: dateStr, time: timeStr,
+      status: 'Pending', date: dateStr, time: timeStr,
     }));
     setLogs([...newLogs, ...logs]);
     setSending(false); setSent(true);
@@ -113,6 +98,7 @@ export default function Notifications() {
 
   return (
     <div>
+      <div className="card" style={{ marginBottom:14, fontSize:13, color:'var(--muted)' }}>ℹ️ SMS/WhatsApp gateway is not connected yet. Messages you send here are logged as Pending and are not delivered to residents.</div>
       {/* Tabs */}
       <div style={{ display:'flex', gap:8, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         {[
@@ -298,6 +284,9 @@ export default function Notifications() {
                   <tr>{['Type','Recipient','Flat','Message','Date & Time','Status'].map(h => <th key={h}>{h}</th>)}</tr>
                 </thead>
                 <tbody>
+                  {filteredLogs.length === 0 && (
+                    <tr><td colSpan={6} style={{ textAlign:'center', padding:'40px 0', color:'var(--muted)' }}>No messages sent yet.</td></tr>
+                  )}
                   {filteredLogs.map(l => {
                     const tmpl = SMS_TEMPLATES.find(t => t.id === l.type) || { emoji:'📱', title:'SMS' };
                     return (

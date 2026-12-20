@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import { Plus, X, Search, CheckCircle, Clock, BarChart2, Users, Lock, Unlock, Trash2, ChevronRight } from 'lucide-react';
 
 const CATEGORIES = [
@@ -11,85 +12,20 @@ const CATEGORIES = [
   { id: 'general',     label: 'General',        emoji: '📋' },
 ];
 
-const initialPolls = [
-  {
-    id: 1,
-    title: 'Should we install CCTV cameras at all entry points?',
-    description: 'The security committee has proposed installing 8 CCTV cameras at main gate, side gate, lift lobbies and parking area. Monthly maintenance cost will be ₹500 per flat.',
-    category: 'security',
-    options: [
-      { id: 'a', label: 'Yes, install immediately',   votes: 28 },
-      { id: 'b', label: 'Yes, but only at main gate', votes: 8  },
-      { id: 'c', label: 'No, not required',           votes: 4  },
-      { id: 'd', label: 'Need more information',      votes: 4  },
-    ],
-    totalVotes: 44,
-    status: 'Active',
-    createdBy: 'Society Secretary',
-    startDate: '10 Apr 2025',
-    endDate: '30 Apr 2025',
-    category_id: 'security',
-    userVoted: null,
-  },
-  {
-    id: 2,
-    title: 'Which day should we hold the Annual Sports Day 2025?',
-    description: 'Please vote for your preferred date for the Annual Sports Day. The event will be held in the society compound from 8 AM to 6 PM.',
-    category: 'events',
-    options: [
-      { id: 'a', label: 'Saturday, 10 May',  votes: 18 },
-      { id: 'b', label: 'Sunday, 11 May',    votes: 22 },
-      { id: 'c', label: 'Saturday, 17 May',  votes: 6  },
-      { id: 'd', label: 'Sunday, 18 May',    votes: 2  },
-    ],
-    totalVotes: 48,
-    status: 'Active',
-    createdBy: 'Events Committee',
-    startDate: '12 Apr 2025',
-    endDate: '20 Apr 2025',
-    category_id: 'events',
-    userVoted: 'b',
-  },
-  {
-    id: 3,
-    title: 'Should maintenance charges be increased for FY 2025–26?',
-    description: 'Due to rising costs of electricity, water, security, and housekeeping, the committee proposes revising maintenance from ₹2,500 to ₹3,000 per month.',
-    category: 'maintenance',
-    options: [
-      { id: 'a', label: 'Yes, approve ₹3,000',        votes: 30 },
-      { id: 'b', label: 'Yes, but only ₹2,750',       votes: 10 },
-      { id: 'c', label: 'No, keep it at ₹2,500',      votes: 6  },
-      { id: 'd', label: 'Discuss in AGM first',        votes: 2  },
-    ],
-    totalVotes: 48,
-    status: 'Closed',
-    createdBy: 'Treasurer',
-    startDate: '1 Mar 2025',
-    endDate: '31 Mar 2025',
-    category_id: 'maintenance',
-    userVoted: 'a',
-    winner: 'a',
-  },
-  {
-    id: 4,
-    title: 'Should pets be allowed in the lift?',
-    description: 'Some residents have raised concerns about pets in lifts. Please share your opinion on this matter.',
-    category: 'rules',
-    options: [
-      { id: 'a', label: 'Yes, allowed anytime',              votes: 12 },
-      { id: 'b', label: 'Yes, but must be in a carrier',    votes: 20 },
-      { id: 'c', label: 'No, pets should use stairs',       votes: 14 },
-    ],
-    totalVotes: 46,
-    status: 'Closed',
-    createdBy: 'Society Admin',
-    startDate: '1 Feb 2025',
-    endDate: '14 Feb 2025',
-    category_id: 'rules',
-    userVoted: 'b',
-    winner: 'b',
-  },
-];
+const fmtDate = d => {
+  const x = d ? new Date(d) : null;
+  return x && !isNaN(x) ? x.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' }) : '';
+};
+const readVotes = () => { try { return JSON.parse(localStorage.getItem('poll_votes') || '{}'); } catch (_) { return {}; } };
+const mapPoll = (p, votes) => ({
+  ...p,
+  options: (p.options || []).map(o => ({ ...o, votes: Number(o.votes) || 0 })),
+  totalVotes: Number(p.total_votes) || 0,
+  createdBy: p.created_by || 'Society Admin',
+  startDate: fmtDate(p.created_at),
+  endDate: fmtDate(p.end_date),
+  userVoted: votes[p.id] || null,
+});
 
 const CAT_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
 
@@ -98,7 +34,9 @@ const getPercent = (votes, total) => total === 0 ? 0 : Math.round((votes / total
 const BAR_COLORS = ['var(--accent)', 'var(--accent2)', 'var(--gold)', 'var(--red)'];
 
 export default function Polls() {
-  const [polls, setPolls]           = useState(initialPolls);
+  const [polls, setPolls]           = useState([]);
+  const [loading, setLoading]       = useState(true);
+  const [error, setError]           = useState('');
   const [search, setSearch]         = useState('');
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterCat, setFilterCat]   = useState('All');
@@ -112,60 +50,59 @@ export default function Polls() {
 
   const filtered = polls.filter(p => {
     const q = search.toLowerCase();
-    const matchSearch = !search || p.title.toLowerCase().includes(q);
+    const matchSearch = !search || (p.title||'').toLowerCase().includes(q);
     const matchStatus = filterStatus === 'All' || p.status === filterStatus;
     const matchCat    = filterCat === 'All'    || p.category_id === filterCat;
     return matchSearch && matchStatus && matchCat;
   });
 
-  const castVote = (pollId, optionId) => {
-    setPolls(polls.map(p => {
-      if (p.id !== pollId || p.userVoted || p.status !== 'Active') return p;
-      const updatedOptions = p.options.map(o =>
-        o.id === optionId ? { ...o, votes: o.votes + 1 } : o
-      );
-      return { ...p, options: updatedOptions, totalVotes: p.totalVotes + 1, userVoted: optionId };
-    }));
-    if (selected?.id === pollId) {
-      setSelected(prev => {
-        const updatedOptions = prev.options.map(o =>
-          o.id === optionId ? { ...o, votes: o.votes + 1 } : o
-        );
-        return { ...prev, options: updatedOptions, totalVotes: prev.totalVotes + 1, userVoted: optionId };
-      });
-    }
+  const load = async () => {
+    try {
+      const res = await apiFetch('/api/polls');
+      const votes = readVotes();
+      const list = (res.polls || []).map(p => mapPoll(p, votes));
+      setPolls(list);
+      setSelected(prev => prev ? (list.find(p => p.id === prev.id) || null) : prev);
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const castVote = async (pollId, optionId) => {
+    try {
+      await apiFetch(`/api/polls/${pollId}/vote`, { method: 'POST', body: JSON.stringify({ option_id: optionId }) });
+      const votes = { ...readVotes(), [pollId]: optionId };
+      try { localStorage.setItem('poll_votes', JSON.stringify(votes)); } catch (_) {}
+      await load();
+    } catch (e) { setError(e.message); }
   };
 
-  const closePoll = (id) => {
-    setPolls(polls.map(p => {
-      if (p.id !== id) return p;
-      const winner = [...p.options].sort((a, b) => b.votes - a.votes)[0].id;
-      return { ...p, status: 'Closed', winner };
-    }));
+  const closePoll = async (id) => {
+    try { await apiFetch(`/api/polls/${id}/close`, { method: 'PATCH' }); await load(); }
+    catch (e) { setError(e.message); }
   };
 
-  const createPoll = () => {
+  const createPoll = async () => {
     const validOpts = form.options.filter(o => o.trim());
-    if (!form.title || validOpts.length < 2) return;
-    const today = new Date().toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
-    const newPoll = {
-      ...form,
-      id: Date.now(),
-      options: validOpts.map((label, i) => ({ id: String.fromCharCode(97 + i), label, votes: 0 })),
-      totalVotes: 0,
-      status: 'Active',
-      startDate: today,
-      userVoted: null,
-      category: form.category_id,
-    };
-    setPolls([newPoll, ...polls]);
-    setForm({ title:'', description:'', category_id:'general', endDate:'', options:['','',''], createdBy:'Society Admin' });
-    setShowForm(false);
+    if (!form.title || validOpts.length < 2) { setError('Title and at least 2 options are required.'); return; }
+    try {
+      await apiFetch('/api/polls', { method: 'POST', body: JSON.stringify({
+        title: form.title, description: form.description, category_id: form.category_id,
+        end_date: form.endDate || null, options: validOpts, created_by: form.createdBy,
+      }) });
+      setForm({ title:'', description:'', category_id:'general', endDate:'', options:['','',''], createdBy:'Society Admin' });
+      setShowForm(false);
+      await load();
+    } catch (e) { setError(e.message); }
   };
 
-  const deletePoll = (id) => {
-    setPolls(polls.filter(p => p.id !== id));
-    if (selected?.id === id) setSelected(null);
+  const deletePoll = async (id) => {
+    try {
+      await apiFetch(`/api/polls/${id}`, { method: 'DELETE' });
+      if (selected?.id === id) setSelected(null);
+      await load();
+    } catch (e) { setError(e.message); }
   };
 
   const stats = {
@@ -254,6 +191,7 @@ export default function Polls() {
 
   return (
     <div>
+      {error && <div className="card" style={{ marginBottom:14, color:'var(--red)', fontSize:13 }}>⚠️ {error}</div>}
       {/* Top actions */}
       <div style={{ display:'flex', gap:10, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ position:'relative', maxWidth:280 }}>
@@ -386,7 +324,7 @@ export default function Polls() {
       )}
 
       {filtered.length === 0 && (
-        <div style={{ textAlign:'center', padding:'60px 0', color:'var(--muted)' }}>No polls found.</div>
+        <div style={{ textAlign:'center', padding:'60px 0', color:'var(--muted)' }}>{loading ? 'Loading...' : 'No polls yet. Create your first poll to start collecting votes.'}</div>
       )}
 
       {/* Poll detail modal */}

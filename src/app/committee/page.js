@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import { Plus, X, Phone, Mail, Edit2, Trash2, Search, Star, Award, Shield, Users } from 'lucide-react';
 
 const ROLES = [
@@ -13,26 +14,18 @@ const ROLES = [
 
 const TENURES = ['2024–2026', '2022–2024', '2020–2022'];
 
-const initialMembers = [
-  { id: 1, name: 'Rajesh Kumar',    role: 'chairman',       flat: 'A-101', phone: '9820012345', email: 'rajesh@email.com',  tenure: '2024–2026', since: '1 Apr 2024', bio: 'Retired bank manager with 15 years of society management experience.', active: true  },
-  { id: 2, name: 'Priya Sharma',    role: 'secretary',      flat: 'B-201', phone: '9876543210', email: 'priya@email.com',   tenure: '2024–2026', since: '1 Apr 2024', bio: 'IT professional, manages all society documentation and communications.', active: true  },
-  { id: 3, name: 'Suresh Mehta',    role: 'treasurer',      flat: 'C-301', phone: '9765432198', email: 'suresh@email.com',  tenure: '2024–2026', since: '1 Apr 2024', bio: 'Chartered accountant handling society finances and audits.', active: true  },
-  { id: 4, name: 'Anjali Verma',    role: 'vice_chairman',  flat: 'D-401', phone: '9654321987', email: 'anjali@email.com',  tenure: '2024–2026', since: '1 Apr 2024', bio: 'Actively manages society events and resident welfare.', active: true  },
-  { id: 5, name: 'Vikram Joshi',    role: 'joint_secretary',flat: 'A-202', phone: '9543219876', email: 'vikram@email.com',  tenure: '2024–2026', since: '1 Apr 2024', bio: 'Handles day-to-day administrative tasks.', active: true  },
-  { id: 6, name: 'Meena Iyer',      role: 'member',         flat: 'B-302', phone: '9432198765', email: 'meena@email.com',   tenure: '2024–2026', since: '1 Apr 2024', bio: 'Focuses on garden and common area maintenance.', active: true  },
-  { id: 7, name: 'Arjun Nair',      role: 'member',         flat: 'C-102', phone: '9321987654', email: 'arjun@email.com',   tenure: '2024–2026', since: '1 Apr 2024', bio: 'Manages parking and security related issues.', active: true  },
-  { id: 8, name: 'Deepa Patil',     role: 'member',         flat: 'D-202', phone: '9210987643', email: 'deepa@email.com',   tenure: '2024–2026', since: '1 Apr 2024', bio: 'Handles cultural events and community programmes.', active: true  },
-];
-
 const ROLE_MAP = Object.fromEntries(ROLES.map(r => [r.id, r]));
 
 const getInitials = (name) => name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
 
 export default function Committee() {
-  const [members, setMembers]       = useState(initialMembers);
+  const [members, setMembers]       = useState([]);
+  const [loading, setLoading]       = useState(true);
+  const [error, setError]           = useState('');
+  const [saving, setSaving]         = useState(false);
   const [search, setSearch]         = useState('');
   const [filterRole, setFilterRole] = useState('All');
-  const [filterTenure, setFilterTenure] = useState('2024–2026');
+  const [filterTenure, setFilterTenure] = useState('All');
   const [showForm, setShowForm]     = useState(false);
   const [editItem, setEditItem]     = useState(null);
   const [selected, setSelected]     = useState(null);
@@ -42,11 +35,24 @@ export default function Committee() {
     tenure: '2024–2026', since: '', bio: '',
   });
 
+  const tenureOptions = Array.from(new Set([...TENURES, ...members.map(m => m.tenure).filter(Boolean)]));
+  const inTenure = m => filterTenure === 'All' || m.tenure === filterTenure;
+
+  const load = async () => {
+    try {
+      const res = await apiFetch('/api/committee');
+      setMembers((res.members || []).map(m => ({ ...m, flat: m.flat || '', phone: m.phone || '', email: m.email || '', bio: m.bio || '', since: m.member_since ? (isNaN(new Date(m.member_since)) ? String(m.member_since) : new Date(m.member_since).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})) : '' })));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
   const filtered = members.filter(m => {
     const q = search.toLowerCase();
-    const matchSearch = !search || m.name.toLowerCase().includes(q) || m.flat.toLowerCase().includes(q) || m.role.includes(q);
+    const matchSearch = !search || (m.name||'').toLowerCase().includes(q) || (m.flat||'').toLowerCase().includes(q) || (m.role||'').includes(q);
     const matchRole   = filterRole === 'All' || m.role === filterRole;
-    const matchTenure = m.tenure === filterTenure;
+    const matchTenure = inTenure(m);
     return matchSearch && matchRole && matchTenure && m.active;
   });
 
@@ -60,23 +66,31 @@ export default function Committee() {
     setShowForm(true);
   };
 
-  const save = () => {
-    if (!form.name || !form.flat) return;
-    if (editItem) {
-      setMembers(members.map(m => m.id === editItem.id ? { ...m, ...form } : m));
-    } else {
-      setMembers([...members, { ...form, id: Date.now(), active: true }]);
-    }
-    setShowForm(false); setEditItem(null);
+  const save = async () => {
+    if (!form.name || !form.role) { setError('Name and role are required.'); return; }
+    setSaving(true);
+    try {
+      const body = JSON.stringify({ name: form.name, role: form.role, flat: form.flat, phone: form.phone, email: form.email, tenure: form.tenure, since: form.since || null, bio: form.bio });
+      if (editItem) await apiFetch(`/api/committee/${editItem.id}`, { method: 'PUT', body });
+      else await apiFetch('/api/committee', { method: 'POST', body });
+      setShowForm(false); setEditItem(null); setError('');
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setSaving(false); }
   };
 
-  const remove = (id) => {
-    setMembers(members.map(m => m.id === id ? { ...m, active: false } : m));
-    if (selected?.id === id) setSelected(null);
+  const remove = async (id) => {
+    if (!confirm('Remove this committee member?')) return;
+    try {
+      await apiFetch(`/api/committee/${id}`, { method: 'DELETE' });
+      if (selected?.id === id) setSelected(null);
+      await load();
+    } catch (e) { setError(e.message); }
   };
 
   return (
     <div>
+      {error && <div className="card" style={{ marginBottom:14, color:'var(--red)', fontSize:13 }}>⚠️ {error}</div>}
       {/* Top actions */}
       <div style={{ display:'flex', gap:10, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ position:'relative', maxWidth:260 }}>
@@ -85,7 +99,8 @@ export default function Committee() {
             onChange={e => setSearch(e.target.value)} style={{ paddingLeft:34 }}/>
         </div>
         <select value={filterTenure} onChange={e => setFilterTenure(e.target.value)} style={{ maxWidth:160 }}>
-          {TENURES.map(t => <option key={t}>{t}</option>)}
+          <option value="All">All tenures</option>
+          {tenureOptions.map(t => <option key={t}>{t}</option>)}
         </select>
         <div style={{ display:'flex', gap:6 }}>
           <button className={`btn btn-sm ${view==='cards'?'btn-primary':'btn-outline'}`} onClick={() => setView('cards')}>🪪 Cards</button>
@@ -114,9 +129,9 @@ export default function Committee() {
       {/* Stats */}
       <div style={{ display:'flex', gap:12, marginBottom:20 }}>
         {[
-          { label:'Total Members',   count: members.filter(m => m.active && m.tenure === filterTenure).length,  color:'var(--accent)',  icon:'👥' },
-          { label:'Current Tenure',  count: filterTenure,                                                        color:'var(--gold)',    icon:'📅' },
-          { label:'Key Positions',   count: members.filter(m => m.active && ['chairman','secretary','treasurer'].includes(m.role) && m.tenure === filterTenure).length, color:'var(--accent2)', icon:'⭐' },
+          { label:'Total Members',   count: members.filter(m => m.active && inTenure(m)).length,  color:'var(--accent)',  icon:'👥' },
+          { label:'Current Tenure',  count: filterTenure === 'All' ? 'All' : filterTenure,                                                        color:'var(--gold)',    icon:'📅' },
+          { label:'Key Positions',   count: members.filter(m => m.active && ['chairman','secretary','treasurer'].includes(m.role) && inTenure(m)).length, color:'var(--accent2)', icon:'⭐' },
         ].map(s => (
           <div key={s.label} className="stat-card" style={{ flex:1, padding:'14px 18px', display:'flex', alignItems:'center', gap:14 }}>
             <div style={{ fontSize:28 }}>{s.icon}</div>
@@ -161,7 +176,7 @@ export default function Committee() {
             <div className="form-row">
               <label className="field-label">Tenure</label>
               <select value={form.tenure} onChange={e=>setForm({...form,tenure:e.target.value})}>
-                {TENURES.map(t => <option key={t}>{t}</option>)}
+                {tenureOptions.map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div className="form-row">
@@ -174,7 +189,7 @@ export default function Committee() {
                 value={form.bio} onChange={e=>setForm({...form,bio:e.target.value})}/>
             </div>
           </div>
-          <button className="btn btn-primary" onClick={save}>
+          <button className="btn btn-primary" onClick={save} disabled={saving}>
             {editItem ? '✏️ Update Member' : '➕ Add Member'}
           </button>
         </div>
@@ -305,7 +320,7 @@ export default function Committee() {
       )}
 
       {sorted.length === 0 && (
-        <div style={{ textAlign:'center', padding:'60px 0', color:'var(--muted)' }}>No committee members found.</div>
+        <div style={{ textAlign:'center', padding:'60px 0', color:'var(--muted)' }}>{loading ? 'Loading...' : members.length === 0 ? 'No committee members yet — click “Add Member” to add your chairman, secretary and treasurer.' : 'No committee members match your filters.'}</div>
       )}
 
       {/* Detail modal */}

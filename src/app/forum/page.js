@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import {
   Plus, X, Search, MessageCircle, ThumbsUp, Eye,
   Pin, ChevronRight, Send, Trash2, Flag, Clock,
@@ -16,98 +17,28 @@ const CATEGORIES = [
   { id: 'buy_sell',    label: 'Buy & Sell',        emoji: '🛒', color: '#9333EA' },
   { id: 'pets',        label: 'Pets Corner',       emoji: '🐾', color: '#EA580C' },
 ];
+const CAT_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+const getInitials = (name = '') => String(name).trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 
 const now   = () => new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', hour12:true });
 const today = new Date().toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
 
-const initialThreads = [
-  {
-    id: 1, category: 'safety', flat: 'A-101', author: 'Rajesh Kumar',
-    title: 'Unknown person spotted near parking area last night',
-    body: 'Around 11:30 PM last night I noticed an unknown person loitering near the B-wing parking area. He was there for about 20 minutes. Security guard was not visible at that time. I have reported to the admin but wanted to alert everyone. Please be cautious and report anything suspicious immediately.',
-    tags: ['security', 'parking', 'alert'],
-    pinned: true, views: 87, likes: 23,
-    date: '16 Apr 2025', time: '8:00 AM',
-    replies: [
-      { id: 1, author: 'Priya Sharma',   flat: 'B-201', text: 'Thank you for alerting everyone. I also saw someone yesterday. We must ask the committee to improve night security.',     date: '16 Apr', time: '8:30 AM', likes: 8  },
-      { id: 2, author: 'Society Admin',  flat: 'Admin', text: 'We have reviewed the CCTV footage. The person appears to have been waiting for a cab. However we have instructed security to be more vigilant during night hours.', date: '16 Apr', time: '10:00 AM', likes: 15 },
-      { id: 3, author: 'Vikram Joshi',   flat: 'C-302', text: 'We really need a proper night patrol. Let us raise this in the next meeting.', date: '16 Apr', time: '11:00 AM', likes: 5  },
-    ],
-    likedByMe: false,
-  },
-  {
-    id: 2, category: 'events', flat: 'D-401', author: 'Meena Iyer',
-    title: 'Holi 2025 celebration — volunteers needed! 🎨',
-    body: 'This year\'s Holi celebration is on 14th March. We need volunteers for decoration, water arrangement, colour distribution, and food coordination. Please reply with your name and what you can help with. It\'s going to be a grand celebration! Everyone is invited — residents and their families.',
-    tags: ['holi', 'volunteers', 'celebration'],
-    pinned: true, views: 134, likes: 41,
-    date: '5 Mar 2025', time: '3:00 PM',
-    replies: [
-      { id: 1, author: 'Anjali Verma', flat: 'B-201', text: 'I can help with decoration and food coordination! Count me in.',    date: '5 Mar',  time: '4:00 PM', likes: 6 },
-      { id: 2, author: 'Arjun Nair',   flat: 'D-402', text: 'I will handle water balloons and pichkari distribution for kids!', date: '5 Mar',  time: '5:30 PM', likes: 4 },
-      { id: 3, author: 'Neha Singh',   flat: 'C-301', text: 'I can manage the food stall with my husband. We can arrange poha, jalebi and thandai.',                                   date: '6 Mar',  time: '9:00 AM', likes: 9 },
-    ],
-    likedByMe: true,
-  },
-  {
-    id: 3, category: 'suggestion', flat: 'B-202', author: 'Suresh Patel',
-    title: 'Proposal: Add a reading room / library for society',
-    body: 'I suggest we convert the unused storage room near the community hall into a small library or reading room. We can collect donated books from residents, add a few chairs and a bookshelf. This would be a great resource especially for students and senior citizens. Cost would be minimal. Would love to hear your thoughts.',
-    tags: ['library', 'suggestion', 'community'],
-    pinned: false, views: 52, likes: 31,
-    date: '10 Apr 2025', time: '11:00 AM',
-    replies: [
-      { id: 1, author: 'Meena Iyer',   flat: 'D-401', text: 'Wonderful idea! I have around 50 books I can donate. Let\'s do it!', date: '10 Apr', time: '12:00 PM', likes: 12 },
-      { id: 2, author: 'Rajesh Kumar', flat: 'A-101', text: 'I support this. I can speak to the committee about allocating the storage room.', date: '10 Apr', time: '2:00 PM', likes: 8 },
-    ],
-    likedByMe: false,
-  },
-  {
-    id: 4, category: 'buy_sell', flat: 'C-301', author: 'Neha Singh',
-    title: 'Selling: 2-year-old washing machine — ₹8,000 (negotiable)',
-    body: 'Selling my LG 7kg front-load washing machine. Bought in 2023, in excellent working condition. Selling because we upgraded to a bigger model. Price ₹8,000 negotiable. Interested residents can contact me on 9543219876. Delivery within the society premises only.',
-    tags: ['washing machine', 'sell', 'LG'],
-    pinned: false, views: 38, likes: 6,
-    date: '14 Apr 2025', time: '5:00 PM',
-    replies: [
-      { id: 1, author: 'Arjun Nair', flat: 'D-402', text: 'Interested! Will call you tomorrow.', date: '14 Apr', time: '6:00 PM', likes: 0 },
-    ],
-    likedByMe: false,
-  },
-  {
-    id: 5, category: 'helpdesk', flat: 'A-102', author: 'Priya Mehta',
-    title: 'Where can I find the society NOC format for flat renovation?',
-    body: 'I want to do minor renovation in my flat — false ceiling and painting. I was told I need an NOC from the society. Can anyone tell me where I can get the form or process for getting NOC? What documents are needed?',
-    tags: ['NOC', 'renovation', 'question'],
-    pinned: false, views: 29, likes: 4,
-    date: '15 Apr 2025', time: '10:00 AM',
-    replies: [
-      { id: 1, author: 'Society Admin', flat: 'Admin', text: 'Please download the NOC form from the File Repository section or visit the society office on any weekday between 10 AM – 12 PM. You will need your ID proof, flat ownership docs and a brief description of work.',    date: '15 Apr', time: '11:30 AM', likes: 7 },
-    ],
-    likedByMe: false,
-  },
-  {
-    id: 6, category: 'pets', flat: 'D-402', author: 'Arjun Nair',
-    title: 'Dog walking timings — let us agree on a common schedule',
-    body: 'Hello fellow pet owners! I think we should agree on a dog walking schedule in the garden area to avoid overcrowding and any incidents. I suggest morning 6–8 AM and evening 6–8 PM as dedicated pet walk times. Thoughts?',
-    tags: ['pets', 'dogs', 'garden', 'schedule'],
-    pinned: false, views: 45, likes: 18,
-    date: '13 Apr 2025', time: '7:00 PM',
-    replies: [
-      { id: 1, author: 'Deepa Patil', flat: 'D-202', text: 'Great idea! I have two dogs and I always feel awkward when others are also in the garden. A fixed schedule makes sense.', date: '13 Apr', time: '8:00 PM', likes: 6 },
-    ],
-    likedByMe: false,
-  },
-];
-
-const CAT_MAP = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
-const getInitials = name => name.split(' ').map(n => n[0]).join('').slice(0,2).toUpperCase();
+const fmtD = d => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' }) : ''; };
+const fmtT = d => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', hour12:true }) : ''; };
+const mapThread = t => ({
+  ...t, author: t.author || 'Resident', flat: t.flat || '—', tags: t.tags || [],
+  views: Number(t.views) || 0, likes: Number(t.like_count) || 0, replyCount: Number(t.reply_count) || 0,
+  date: fmtD(t.created_at), time: fmtT(t.created_at), replies: [], likedByMe: false,
+});
+const mapReply = r => ({ ...r, author: r.author || 'Resident', flat: r.flat || '—', date: fmtD(r.created_at), time: fmtT(r.created_at) });
 
 const AVATAR_COLORS = ['#2563EB','#7C3AED','#D97706','#DC2626','#16A34A','#0891B2','#9333EA','#EA580C'];
 const avatarColor = (name) => AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length];
 
 export default function Forum() {
-  const [threads, setThreads]         = useState(initialThreads);
+  const [threads, setThreads]         = useState([]);
+  const [loading, setLoading]         = useState(true);
+  const [error, setError]             = useState('');
   const [selected, setSelected]       = useState(null);
   const [showForm, setShowForm]       = useState(false);
   const [search, setSearch]           = useState('');
@@ -122,7 +53,7 @@ export default function Forum() {
 
   const filtered = threads.filter(t => {
     const q = search.toLowerCase();
-    const matchSearch = !search || t.title.toLowerCase().includes(q) || t.body.toLowerCase().includes(q) || t.tags?.some(tag => tag.includes(q));
+    const matchSearch = !search || (t.title||'').toLowerCase().includes(q) || (t.body||'').toLowerCase().includes(q) || t.tags?.some(tag => tag.includes(q));
     const matchCat = filterCat === 'All' || t.category === filterCat;
     return matchSearch && matchCat;
   });
@@ -131,60 +62,95 @@ export default function Forum() {
     if (a.pinned && !b.pinned) return -1;
     if (!a.pinned && b.pinned) return 1;
     if (sortBy === 'popular') return b.likes - a.likes;
-    if (sortBy === 'replies') return b.replies.length - a.replies.length;
+    if (sortBy === 'replies') return b.replyCount - a.replyCount;
     return 0;
   });
 
-  const likeThread = (id) => {
-    setThreads(threads.map(t =>
-      t.id === id ? { ...t, likes: t.likedByMe ? t.likes - 1 : t.likes + 1, likedByMe: !t.likedByMe } : t
-    ));
-    if (selected?.id === id) setSelected(p => ({ ...p, likes: p.likedByMe ? p.likes-1 : p.likes+1, likedByMe: !p.likedByMe }));
+  const today = fmtD(new Date());
+
+  const load = async () => {
+    try {
+      const res = await apiFetch('/api/forum');
+      setThreads((res.threads || []).map(mapThread));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
   };
+  useEffect(() => { load(); }, []);
 
-  const likeReply = (threadId, replyId) => {
-    const update = t => t.id !== threadId ? t : { ...t, replies: t.replies.map(r => r.id === replyId ? { ...r, likes: r.likes + 1 } : r) };
-    setThreads(threads.map(update));
-    if (selected?.id === threadId) setSelected(p => update(p));
-  };
-
-  const postReply = (threadId) => {
-    if (!replyText.trim()) return;
-    const newReply = {
-      id: Date.now(), author: replyName || 'Resident', flat: replyFlat || '—',
-      text: replyText.trim(), date: today, time: now(), likes: 0,
-    };
-    const update = t => t.id !== threadId ? t : { ...t, replies: [...t.replies, newReply] };
-    setThreads(threads.map(update));
-    setSelected(p => update(p));
-    setReplyText(''); setReplyFlat(''); setReplyName('');
-  };
-
-  const pinThread = (id) => setThreads(threads.map(t => t.id === id ? { ...t, pinned: !t.pinned } : t));
-  const deleteThread = (id) => { setThreads(threads.filter(t => t.id !== id)); setSelected(null); };
-
-  const createThread = () => {
-    if (!form.title || !form.body || !form.flat) return;
-    const tags = form.tags.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
-    setThreads([{ ...form, id: Date.now(), tags, pinned: false, views: 1, likes: 0, date: today, time: now(), replies: [], likedByMe: false }, ...threads]);
-    setForm({ title:'', body:'', category:'general', flat:'', author:'', tags:'' });
-    setShowForm(false);
-  };
-
-  const openThread = (t) => {
+  const openThread = async (t) => {
     setSelected(t);
-    setThreads(threads.map(x => x.id === t.id ? { ...x, views: x.views + 1 } : x));
+    try {
+      const res = await apiFetch(`/api/forum/${t.id}`);
+      setSelected(prev => prev && prev.id === t.id ? { ...prev, views: res.thread.views, replies: (res.replies || []).map(mapReply) } : prev);
+    } catch (e) { setError(e.message); }
+  };
+
+  const refreshOpen = async (id) => {
+    await load();
+    try {
+      const res = await apiFetch(`/api/forum/${id}`);
+      const m = mapThread({ ...res.thread, like_count: 0, reply_count: (res.replies || []).length });
+      setSelected(prev => prev && prev.id === id ? { ...prev, ...m, likes: prev.likes, likedByMe: prev.likedByMe, replies: (res.replies || []).map(mapReply) } : prev);
+    } catch (e) { setError(e.message); }
+  };
+
+  const likeThread = async (id) => {
+    try {
+      const res = await apiFetch(`/api/forum/${id}/like`, { method: 'POST', body: JSON.stringify({ flat: 'Admin' }) });
+      const upd = t => t.id !== id ? t : { ...t, likes: res.liked ? t.likes + 1 : Math.max(0, t.likes - 1), likedByMe: res.liked };
+      setThreads(ts => ts.map(upd));
+      setSelected(p => p && p.id === id ? upd(p) : p);
+    } catch (e) { setError(e.message); }
+  };
+
+  const postReply = async (threadId) => {
+    if (!replyText.trim()) return;
+    try {
+      await apiFetch(`/api/forum/${threadId}/reply`, { method: 'POST', body: JSON.stringify({
+        text: replyText.trim(), author: replyName || 'Admin', flat: replyFlat || 'Admin',
+      }) });
+      setReplyText(''); setReplyFlat(''); setReplyName('');
+      await refreshOpen(threadId);
+    } catch (e) { setError(e.message); }
+  };
+
+  const pinThread = async (id) => {
+    try {
+      const res = await apiFetch(`/api/forum/${id}/pin`, { method: 'PATCH' });
+      setThreads(ts => ts.map(t => t.id === id ? { ...t, pinned: res.pinned } : t));
+      setSelected(p => p && p.id === id ? { ...p, pinned: res.pinned } : p);
+    } catch (e) { setError(e.message); }
+  };
+
+  const deleteThread = async (id) => {
+    try { await apiFetch(`/api/forum/${id}`, { method: 'DELETE' }); setSelected(null); await load(); }
+    catch (e) { setError(e.message); }
+  };
+
+  const createThread = async () => {
+    if (!form.title || !form.body || !form.flat) { setError('Title, message and flat number are required.'); return; }
+    const tags = form.tags.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+    try {
+      await apiFetch('/api/forum', { method: 'POST', body: JSON.stringify({
+        title: form.title, body: form.body, category: form.category, flat: form.flat, author: form.author || 'Admin', tags,
+      }) });
+      setForm({ title:'', body:'', category:'general', flat:'', author:'', tags:'' });
+      setShowForm(false);
+      await load();
+    } catch (e) { setError(e.message); }
   };
 
   const stats = {
     total:    threads.length,
     today:    threads.filter(t => t.date === today).length,
-    replies:  threads.reduce((s,t) => s+t.replies.length, 0),
+    replies:  threads.reduce((s,t) => s+t.replyCount, 0),
     pinned:   threads.filter(t => t.pinned).length,
   };
 
   return (
     <div>
+      {error && <div className="card" style={{ marginBottom:14, color:'var(--red)', fontSize:13 }}>⚠️ {error}</div>}
       {/* Top actions */}
       <div style={{ display:'flex', gap:10, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ position:'relative', flex:1, maxWidth:320 }}>
@@ -280,7 +246,7 @@ export default function Forum() {
         </div>
 
         {sorted.length === 0 && (
-          <div style={{ textAlign:'center', padding:'60px 0', color:'var(--muted)' }}>No discussions found.</div>
+          <div style={{ textAlign:'center', padding:'60px 0', color:'var(--muted)' }}>{loading ? 'Loading...' : 'No discussions yet. Start the first one!'}</div>
         )}
 
         {sorted.map((t, idx) => {
@@ -307,7 +273,7 @@ export default function Forum() {
                     {cat.emoji} {cat.label}
                   </span>
                 </div>
-                <div style={{ fontSize:13, color:'var(--muted)', marginBottom:8, lineHeight:1.5 }}>{t.body.slice(0,120)}...</div>
+                <div style={{ fontSize:13, color:'var(--muted)', marginBottom:8, lineHeight:1.5 }}>{(t.body||'').slice(0,120)}{(t.body||'').length > 120 ? '...' : ''}</div>
 
                 {/* Tags */}
                 {t.tags?.length > 0 && (
@@ -326,7 +292,7 @@ export default function Forum() {
                   <span>📅 {t.date}</span>
                   <span style={{ display:'flex', alignItems:'center', gap:4 }}><Eye size={12}/>{t.views}</span>
                   <span style={{ display:'flex', alignItems:'center', gap:4 }}><ThumbsUp size={12}/>{t.likes}</span>
-                  <span style={{ display:'flex', alignItems:'center', gap:4 }}><MessageCircle size={12}/>{t.replies.length} replies</span>
+                  <span style={{ display:'flex', alignItems:'center', gap:4 }}><MessageCircle size={12}/>{t.replyCount} replies</span>
                 </div>
               </div>
               <ChevronRight size={18} style={{ color:'var(--muted)', flexShrink:0, marginTop:12 }}/>
@@ -422,10 +388,6 @@ export default function Forum() {
                         </div>
                       </div>
                       <div style={{ fontSize:13.5, color:'var(--text)', lineHeight:1.65, marginBottom:8 }}>{r.text}</div>
-                      <button style={{ background:'none', border:'none', cursor:'pointer', color:'var(--muted)', fontSize:12, display:'flex', alignItems:'center', gap:5 }}
-                        onClick={()=>likeReply(selected.id, r.id)}>
-                        <ThumbsUp size={12}/> {r.likes} Helpful
-                      </button>
                     </div>
                   </div>
                 ))}

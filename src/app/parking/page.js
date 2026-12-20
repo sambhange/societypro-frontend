@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiFetch from '../../lib/api';
 import { Plus, X, Search, Car, Bike, Truck, Edit2, Trash2, CheckCircle, AlertCircle } from 'lucide-react';
 
 const WINGS = ['A', 'B', 'C', 'D'];
@@ -20,16 +21,13 @@ const generateSlots = () => {
   return slots;
 };
 
-const initialVehicles = [
-  { id: 1, flat: 'A-101', owner: 'Ramesh Sharma',  slotNo: 'P01', type: 'Four Wheeler', brand: 'Maruti',  model: 'Swift',      vehicleNo: 'MH04-AB1234', color: 'White',  charges: 500,  status: 'Active' },
-  { id: 2, flat: 'A-102', owner: 'Priya Mehta',    slotNo: 'P02', type: 'Four Wheeler', brand: 'Honda',   model: 'City',       vehicleNo: 'MH04-CD5678', color: 'Silver', charges: 500,  status: 'Active' },
-  { id: 3, flat: 'B-201', owner: 'Anjali Verma',   slotNo: 'P03', type: 'Four Wheeler', brand: 'Hyundai', model: 'i20',        vehicleNo: 'MH02-EF9012', color: 'Red',    charges: 500,  status: 'Active' },
-  { id: 4, flat: 'B-202', owner: 'Suresh Patel',   slotNo: 'P04', type: 'Four Wheeler', brand: 'Toyota',  model: 'Innova',     vehicleNo: 'MH02-GH3456', color: 'Grey',   charges: 800,  status: 'Active' },
-  { id: 5, flat: 'C-301', owner: 'Neha Singh',     slotNo: 'P25', type: 'Two Wheeler',  brand: 'Honda',   model: 'Activa',     vehicleNo: 'MH01-IJ7890', color: 'Blue',   charges: 200,  status: 'Active' },
-  { id: 6, flat: 'C-302', owner: 'Vikram Joshi',   slotNo: 'P26', type: 'Two Wheeler',  brand: 'Bajaj',   model: 'Pulsar',     vehicleNo: 'MH01-KL2345', color: 'Black',  charges: 200,  status: 'Active' },
-  { id: 7, flat: 'D-401', owner: 'Meena Iyer',     slotNo: 'P05', type: 'Four Wheeler', brand: 'Tata',    model: 'Nexon',      vehicleNo: 'MH05-MN6789', color: 'Orange', charges: 500,  status: 'Active' },
-  { id: 8, flat: 'D-402', owner: 'Arjun Nair',     slotNo: 'P27', type: 'Two Wheeler',  brand: 'Royal Enfield', model: 'Classic 350', vehicleNo: 'MH05-OP0123', color: 'Black', charges: 200, status: 'Active' },
-];
+const mapVehicle = v => ({
+  ...v, slotNo: v.slot_no, vehicleNo: v.vehicle_no, owner: v.owner || '-', charges: Number(v.charges) || 0,
+});
+const toBody = f => ({
+  flat: f.flat, owner: f.owner, slot_no: f.slotNo, type: f.type, brand: f.brand,
+  model: f.model, vehicle_no: f.vehicleNo, color: f.color, charges: Number(f.charges) || 500,
+});
 
 const VEHICLE_TYPES = ['Four Wheeler', 'Two Wheeler', 'Three Wheeler'];
 const VEHICLE_BRANDS = ['Maruti', 'Honda', 'Hyundai', 'Toyota', 'Tata', 'Mahindra', 'Bajaj', 'Royal Enfield', 'TVS', 'Hero', 'Other'];
@@ -47,7 +45,9 @@ const typeColor = (type) => {
 };
 
 export default function Parking() {
-  const [vehicles, setVehicles]     = useState(initialVehicles);
+  const [vehicles, setVehicles]     = useState([]);
+  const [loading, setLoading]       = useState(true);
+  const [error, setError]           = useState('');
   const [slots]                     = useState(generateSlots());
   const [tab, setTab]               = useState('vehicles'); // vehicles | slots | map
   const [search, setSearch]         = useState('');
@@ -64,9 +64,9 @@ export default function Parking() {
 
   const filtered = vehicles.filter(v => {
     const q = search.toLowerCase();
-    const matchQ = !search || v.flat.toLowerCase().includes(q) ||
-      v.owner.toLowerCase().includes(q) || v.vehicleNo.toLowerCase().includes(q) ||
-      v.slotNo.toLowerCase().includes(q);
+    const matchQ = !search || (v.flat||'').toLowerCase().includes(q) ||
+      (v.owner||'').toLowerCase().includes(q) || (v.vehicleNo||'').toLowerCase().includes(q) ||
+      (v.slotNo||'').toLowerCase().includes(q);
     const matchT = filterType === 'All' || v.type === filterType;
     return matchQ && matchT;
   });
@@ -82,20 +82,32 @@ export default function Parking() {
     setShowForm(true);
   };
 
-  const saveVehicle = () => {
-    if (!form.flat || !form.vehicleNo || !form.slotNo) return;
-    if (editItem) {
-      setVehicles(vehicles.map(v => v.id === editItem.id ? { ...v, ...form } : v));
-    } else {
-      setVehicles([...vehicles, { ...form, id: Date.now(), status: 'Active' }]);
-    }
-    setShowForm(false);
-    setEditItem(null);
+  const load = async () => {
+    try {
+      const res = await apiFetch('/api/parking/vehicles');
+      setVehicles((res.vehicles || []).filter(v => v.status === 'Active').map(mapVehicle));
+      setError('');
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const saveVehicle = async () => {
+    if (!form.flat || !form.vehicleNo || !form.slotNo) { setError('Flat, vehicle number and slot are required.'); return; }
+    try {
+      if (editItem) await apiFetch(`/api/parking/vehicles/${editItem.id}`, { method: 'PUT', body: JSON.stringify(toBody(form)) });
+      else await apiFetch('/api/parking/vehicles', { method: 'POST', body: JSON.stringify(toBody(form)) });
+      setShowForm(false); setEditItem(null); await load();
+    } catch (e) { setError(e.message); }
   };
 
-  const removeVehicle = (id) => {
-    setVehicles(vehicles.filter(v => v.id !== id));
-    if (selected?.id === id) setSelected(null);
+  const removeVehicle = async (id) => {
+    if (!confirm('Remove this vehicle?')) return;
+    try {
+      await apiFetch(`/api/parking/vehicles/${id}`, { method: 'DELETE' });
+      if (selected?.id === id) setSelected(null);
+      await load();
+    } catch (e) { setError(e.message); }
   };
 
   const stats = {
@@ -173,6 +185,7 @@ export default function Parking() {
 
   return (
     <div>
+      {error && <div className="card" style={{ marginBottom:14, color:'var(--red)', fontSize:13 }}>⚠️ {error}</div>}
       {/* Top bar */}
       <div style={{ display:'flex', gap:10, marginBottom:18, alignItems:'center', flexWrap:'wrap' }}>
         <div style={{ position:'relative', maxWidth:280 }}>
@@ -295,7 +308,7 @@ export default function Parking() {
             <span className="tag">₹{stats.revenue.toLocaleString()} / month total</span>
           </div>
           {filtered.length === 0 && (
-            <div style={{ textAlign:'center', padding:'50px 0', color:'var(--muted)' }}>No vehicles found.</div>
+            <div style={{ textAlign:'center', padding:'50px 0', color:'var(--muted)' }}>{loading ? 'Loading...' : 'No vehicles registered yet. Click Add Vehicle to assign a parking slot.'}</div>
           )}
           <div className="table-wrap">
             <table>
