@@ -49,8 +49,8 @@ export default function SuperAdmin() {
   const [filterStatus, setFilterStatus] = useState('all');
 
   useEffect(() => {
-    const token = localStorage.getItem('superAdminToken');
-    if (!token) { router.push('/superadmin/login'); return; }
+    const token = localStorage.getItem('token');
+    if (!token) { router.replace('/superadmin/login'); return; }
 
     const headers = { Authorization: `Bearer ${token}` };
 
@@ -59,6 +59,12 @@ export default function SuperAdmin() {
       fetch(`${BACKEND}/api/super/dashboard`, { headers }).then(r => r.json()),
       fetch(`${BACKEND}/api/super/societies`,  { headers }).then(r => r.json()),
     ]).then(([dash, soc]) => {
+      if (dash.success === false && /token|auth|expired|denied/i.test(dash.message||'')) {
+        ['token','user','userType','superAdminToken'].forEach(k=>localStorage.removeItem(k));
+        document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+        document.cookie = 'userType=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+        router.replace('/superadmin/login'); return;
+      }
       if (dash.success) {
         setData({
           stats:            dash.stats,
@@ -74,7 +80,7 @@ export default function SuperAdmin() {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('superAdminToken');
+    ['token','user','userType','superAdminToken'].forEach(k=>localStorage.removeItem(k));
     document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     document.cookie = 'userType=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     router.push('/superadmin/login');
@@ -100,7 +106,7 @@ export default function SuperAdmin() {
         </div>
         <div style={{ display:'flex', gap:16, alignItems:'center' }}>
           <span style={{ fontSize:13, color:'#94A3B8' }}>
-            {typeof window !== 'undefined' && (() => { try { return JSON.parse(atob((localStorage.getItem('superAdminToken')||'').split('.')[1]||'')).email } catch{} })() || 'Super Admin'}
+            {typeof window !== 'undefined' && (() => { try { return JSON.parse(atob((localStorage.getItem('token')||'').split('.')[1]||'')).email } catch{} })() || 'Super Admin'}
           </span>
           <button onClick={handleLogout} style={{ background:'none', border:'none', color:'#94A3B8', cursor:'pointer' }}><LogOut size={18}/></button>
         </div>

@@ -23,7 +23,7 @@ export default function SocietyManagePage() {
   const [msg, setMsg]         = useState('');
   const [action, setAction]   = useState('');
 
-  const token = typeof window !== 'undefined' ? localStorage.getItem('superAdminToken') : null;
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
 
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 
