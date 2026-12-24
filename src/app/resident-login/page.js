@@ -37,7 +37,7 @@ export default function ResidentLogin() {
       const res = await fetch(`${API_URL}/api/auth/resident-login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: form.email, password: form.password }),
+        body: JSON.stringify({ email: form.email, password: form.password, society_code: new URLSearchParams(window.location.search).get('s') || '' }),
       });
       const data = await res.json();
 
@@ -59,7 +59,8 @@ export default function ResidentLogin() {
       document.cookie = `token=${data.token}; path=/; max-age=${maxAge}; SameSite=Strict`;
       document.cookie = `userType=${data.userType || 'resident'}; path=/; max-age=${maxAge}; SameSite=Strict`;
 
-      router.push('/resident');
+      if (data.must_change_password) { localStorage.setItem('mustChangePw','1'); router.push('/resident/change-password'); }
+      else { localStorage.removeItem('mustChangePw'); router.push('/resident'); }
     } catch (err) {
       setError('Cannot connect to server. Please check your connection.');
     } finally {

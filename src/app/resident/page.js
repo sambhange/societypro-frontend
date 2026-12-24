@@ -22,6 +22,7 @@ const statusColor = {
 
 export default function ResidentPortal() {
   const router = useRouter();
+  useEffect(() => { try { if (localStorage.getItem('mustChangePw') === '1') router.replace('/resident/change-password'); } catch(_) {} }, []);
 
   const [resident,    setResident]    = useState(null);
   const [profile,     setProfile]     = useState(null);

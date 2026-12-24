@@ -20,6 +20,7 @@ export default function Tenants() {
   const [showForm, setShowForm] = useState(false);
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [creds, setCreds] = useState(null);
 
   const load = async () => {
     try {
@@ -53,10 +54,11 @@ export default function Tenants() {
     if (!form.flat || !form.name) { setError('Flat number and name are required.'); return; }
     setSaving(true);
     try {
-      await apiFetch('/api/tenants', {
+      const created = await apiFetch('/api/tenants', {
         method: 'POST',
         body: JSON.stringify({ ...form, members: Number(form.members) || 1 }),
       });
+      if (created.temp_password) showCreds(created.tenant, created.temp_password, created.society_code);
       setForm(EMPTY_FORM);
       setShowForm(false);
       setError('');
@@ -66,6 +68,24 @@ export default function Tenants() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const showCreds = (t, password, code) => {
+    const user = t.phone || t.email || t.flat;
+    const link = `https://app.societyproapp.com/resident-login${code ? '?s=' + code : ''}`;
+    const text = `Hello ${t.name},\nYour society app login (Flat ${t.flat}):\nLink: ${link}\nUser: ${user}\nPassword: ${password}\nYou will be asked to set your own password at first login.`;
+    const digits = String(t.phone || '').replace(/\D/g, '');
+    const wa = digits ? `https://wa.me/${digits.length === 10 ? '91' + digits : digits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    setCreds({ name: t.name, flat: t.flat, text, wa });
+  };
+
+  const resetPassword = async (t) => {
+    if (!window.confirm(`Reset password for ${t.name} (${t.flat})? The old password stops working.`)) return;
+    try {
+      const r = await apiFetch(`/api/tenants/${t.id}/reset-password`, { method: 'POST' });
+      setSelected(null);
+      showCreds(t, r.temp_password, r.society_code);
+    } catch (e) { setError(e.message); }
   };
 
   const deleteTenant = async (t) => {
@@ -253,6 +273,21 @@ export default function Tenants() {
               </button>
               <button className="btn btn-outline" style={{ flex: 1, justifyContent: 'center', color: 'var(--red)' }} onClick={() => deleteTenant(selected)}>Delete</button>
             </div>
+            <button className="btn btn-outline" style={{ width: '100%', justifyContent: 'center', marginTop: 10 }} onClick={() => resetPassword(selected)}>🔑 Reset password / get login message</button>
+          </div>
+        </div>
+      )}
+      {creds && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 16, padding: 24, width: '100%', maxWidth: 460 }}>
+            <h3 style={{ margin: '0 0 6px' }}>Login for {creds.name} ({creds.flat})</h3>
+            <p style={{ margin: '0 0 12px', color: 'var(--muted)', fontSize: 13 }}>This password is shown only once. Send it to the resident now.</p>
+            <pre style={{ background: '#F1F5F9', padding: 14, borderRadius: 10, whiteSpace: 'pre-wrap', fontSize: 13, margin: '0 0 14px', fontFamily: 'inherit' }}>{creds.text}</pre>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button className="btn btn-outline" style={{ flex: 1, justifyContent: 'center' }} onClick={() => { navigator.clipboard?.writeText(creds.text); }}>Copy message</button>
+              <a className="btn btn-primary" style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }} href={creds.wa} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+            </div>
+            <button className="btn btn-outline" style={{ width: '100%', justifyContent: 'center', marginTop: 10 }} onClick={() => setCreds(null)}>Done</button>
           </div>
         </div>
       )}
